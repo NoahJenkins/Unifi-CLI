@@ -36,10 +36,29 @@ repository. `Dependabot Merge Gate` was not a required check. The App
 registration itself is not installed anywhere and can be deleted in the
 owner's GitHub developer settings.
 
-## Removed pr-repair controller
+## Shared pr-repair controller
 
-The shared `pr-repair` workflow and `.github/pr-repair.json` were removed. A
-failing Dependabot pull request now stays open and visible until someone fixes
-it. The `PR_REPAIR_*` repository variables and secrets, `AI_GATEWAY_API_KEY`,
-`GO_TOOLCHAIN_PR_TOKEN`, and `DEPENDABOT_METADATA_TOKEN` are no longer read by
-any workflow and can be deleted.
+`.github/workflows/pr-repair.yml` calls the shared controller
+`NoahJenkins/.github/pr-repair` at the pinned v1.1.1 commit. Policy is
+`.github/pr-repair.json` on the default branch. The plan job reads that file
+from the default branch and fails when it is missing.
+
+It does not merge original Dependabot pull requests;
+`dependabot-auto-merge.yml` keeps that role. It repairs failing Go module
+updates (patch and minor, or a security major) and GitHub Actions updates, and
+it merges only its own validated replacement pull requests after the `ci`
+check and an independent review on the exact head. The `ci` check is the
+single status from `.github/workflows/ci.yml`.
+
+Model edits are limited to `cmd/unifi`, `internal/cli`, `internal/render`,
+`internal/apperr`, and `internal/fileutil`. Client, credential storage,
+private files, domain, plan, live-test code, schemas, scripts, `go.mod`, and
+`go.sum` stay protected, per the decision boundaries in `AGENTS.md`. Candidate
+checks run `go vet ./...` and `go test ./...` in a credential-free
+`golang:1.27.5-bookworm` container.
+
+Repair uses `openai/gpt-6-luna` and review uses `deepseek/deepseek-v4-flash`
+through Vercel AI Gateway (`AI_GATEWAY_API_KEY`). The plan job skips its
+engine until `PR_REPAIR_APP_ID` and `PR_REPAIR_APP_PRIVATE_KEY` are set, and
+it only writes when `PR_REPAIR_ENABLED=true`. `GO_TOOLCHAIN_PR_TOKEN` and
+`DEPENDABOT_METADATA_TOKEN` are not read by any workflow and can be deleted.

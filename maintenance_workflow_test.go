@@ -1,8 +1,10 @@
 package releasepipeline_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -81,6 +83,104 @@ func TestDependabotAutoMergeWorkflow(t *testing.T) {
 	if strings.Contains(text, "COPILOT") || strings.Contains(text, "DEPENDABOT_CONTROLLER") {
 		t.Error("retired controller is still wired into the auto-merge workflow")
 	}
+}
+
+func TestPRRepairCallerReadsDefaultBranchPolicy(t *testing.T) {
+	const path = ".github/workflows/pr-repair.yml"
+	workflow := readYAMLMap(t, path)
+	if fmt.Sprint(workflow["name"]) != "PR repair" {
+		t.Errorf("name = %v", workflow["name"])
+	}
+	on := mapValue(t, workflow, "on")
+	workflowRun := mapValue(t, on, "workflow_run")
+	if !slices.Equal(stringSliceValue(t, workflowRun, "workflows"), []string{"CI"}) {
+		t.Errorf("workflow_run workflows = %v", workflowRun["workflows"])
+	}
+	if _, ok := on["workflow_dispatch"]; !ok {
+		t.Error("workflow must allow manual dispatch")
+	}
+	pullRequest := mapValue(t, on, "pull_request")
+	if !slices.Equal(stringSliceValue(t, pullRequest, "paths"), []string{".github/pr-repair.json", ".github/workflows/pr-repair.yml"}) {
+		t.Errorf("pull_request paths = %v", pullRequest["paths"])
+	}
+	perms, ok := workflow["permissions"].(map[string]any)
+	if !ok || len(perms) != 0 {
+		t.Errorf("permissions = %#v, want none", workflow["permissions"])
+	}
+
+	jobs := mapValue(t, workflow, "jobs")
+	plan := mapValue(t, jobs, "plan")
+	if fmt.Sprint(plan["runs-on"]) != "ubuntu-latest" {
+		t.Errorf("plan runs-on = %v", plan["runs-on"])
+	}
+	foundPlan := false
+	for _, raw := range jobSteps(t, plan) {
+		step, ok := raw.(map[string]any)
+		if !ok {
+			t.Fatalf("step = %#v, want mapping", raw)
+		}
+		with, _ := step["with"].(map[string]any)
+		if fmt.Sprint(with["mode"]) != "plan" {
+			continue
+		}
+		foundPlan = true
+		use := fmt.Sprint(step["uses"])
+		name, _, pinned := actionRef(strings.Split(use, " ")[0])
+		if !pinned || name != "NoahJenkins/.github/pr-repair" {
+			t.Errorf("plan action = %q, want SHA-pinned NoahJenkins/.github/pr-repair", use)
+		}
+	}
+	if !foundPlan {
+		t.Error("plan job does not call the shared action with mode plan")
+	}
+	if !assertFullSHAActions(t, workflow)["NoahJenkins/.github/pr-repair"] {
+		t.Error("pr-repair workflow missing SHA-pinned NoahJenkins/.github/pr-repair")
+	}
+
+	policy := readPRRepairPolicy(t)
+	if policy.Version != 1 {
+		t.Errorf("version = %d, want 1", policy.Version)
+	}
+	if !slices.Equal(policy.CI.RequiredChecks, []string{"ci"}) {
+		t.Errorf("requiredChecks = %v, want the ci aggregate", policy.CI.RequiredChecks)
+	}
+	updates := policy.Eligibility.Updates
+	if updates["go_modules"] != "non-major" || updates["github_actions"] != "all" {
+		t.Errorf("eligibility.updates = %v", updates)
+	}
+	if !regexp.MustCompile(`^golang:1\.27\.[0-9]+-bookworm@sha256:[0-9a-f]{64}$`).MatchString(policy.Validation.Image) {
+		t.Errorf("validation.image = %q, want a digest-pinned Go 1.27 bookworm image", policy.Validation.Image)
+	}
+	if !slices.Equal(policy.Validation.Commands, []string{"go vet ./...", "go test ./..."}) {
+		t.Errorf("validation.commands = %v", policy.Validation.Commands)
+	}
+}
+
+type prRepairPolicy struct {
+	Version int `json:"version"`
+	CI      struct {
+		RequiredChecks []string `json:"requiredChecks"`
+	} `json:"ci"`
+	Eligibility struct {
+		Updates map[string]string `json:"updates"`
+	} `json:"eligibility"`
+	Validation struct {
+		Image    string   `json:"image"`
+		Commands []string `json:"commands"`
+	} `json:"validation"`
+}
+
+func readPRRepairPolicy(t *testing.T) prRepairPolicy {
+	t.Helper()
+	data, err := os.ReadFile(".github/pr-repair.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var policy prRepairPolicy
+	if err := json.Unmarshal(data, &policy); err != nil {
+		t.Fatalf("parse policy: %v", err)
+	}
+	return policy
 }
 
 func assertGHRepoForGHCommands(t *testing.T, job map[string]any) {
