@@ -5,9 +5,14 @@
 One workflow handles dependency updates:
 `.github/workflows/dependabot-auto-merge.yml` enables squash auto-merge for
 Dependabot patch, minor, and GitHub Actions updates. It runs on
-`pull_request_target`, never checks out pull request code, and uses only
-`GITHUB_TOKEN`. Major module updates get the `needs-review` label. It does not
-approve pull requests. The required checks still control the merge.
+`pull_request` because GitHub's default policy for public repositories blocks
+`pull_request_target` unless an Actions policy allows it. The job never checks
+out pull request code and uses only `GITHUB_TOKEN`; the workflow `permissions`
+key is what gives Dependabot a write token on that event. It runs only for a
+non-draft pull request into `main` whose author is `dependabot[bot]` and whose
+head repository is this one. Major module updates get the `needs-review`
+label. It does not approve pull requests. The required checks still control
+the merge.
 
 Merges made with `GITHUB_TOKEN` do not start `push` workflows, so CI does not
 run on `main` after a Dependabot merge. Nothing deploys on push; releases run

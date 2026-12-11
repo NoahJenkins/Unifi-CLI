@@ -14,7 +14,13 @@ func TestDependabotAutoMergeWorkflow(t *testing.T) {
 	const path = ".github/workflows/dependabot-auto-merge.yml"
 	workflow := readYAMLMap(t, path)
 	on := mapValue(t, workflow, "on")
-	pullRequest := mapValue(t, on, "pull_request_target")
+	if _, blocked := on["pull_request_target"]; blocked {
+		t.Fatal("auto-merge workflow still triggers on pull_request_target")
+	}
+	if len(on) != 1 {
+		t.Fatalf("triggers = %#v, want only pull_request", on)
+	}
+	pullRequest := mapValue(t, on, "pull_request")
 	if !slices.Equal(stringSliceValue(t, pullRequest, "branches"), []string{"main"}) {
 		t.Errorf("pull_request branches = %v", pullRequest["branches"])
 	}
@@ -42,8 +48,23 @@ func TestDependabotAutoMergeWorkflow(t *testing.T) {
 		t.Errorf("timeout-minutes = %v, want 5", job["timeout-minutes"])
 	}
 	condition := fmt.Sprint(job["if"])
-	if !strings.Contains(condition, "github.event.pull_request.user.login == 'dependabot[bot]'") || !strings.Contains(condition, "draft == false") {
-		t.Errorf("job if = %q", condition)
+	for _, want := range []string{
+		"github.event.pull_request.user.login == 'dependabot[bot]'",
+		"github.event.pull_request.head.repo.full_name == github.repository",
+		"github.event.pull_request.base.ref == 'main'",
+		"github.event.pull_request.draft == false",
+	} {
+		if !strings.Contains(condition, want) {
+			t.Errorf("job if = %q, missing %q", condition, want)
+		}
+	}
+	// A later push by a maintainer must still run this job. Gating on
+	// github.actor would skip the update-type handling below.
+	if strings.Contains(condition, "github.actor") {
+		t.Errorf("job if gates on github.actor: %q", condition)
+	}
+	if _, widened := job["permissions"]; widened {
+		t.Errorf("job permissions = %#v, want the workflow permissions only", job["permissions"])
 	}
 
 	seen := assertFullSHAActions(t, workflow)
@@ -51,6 +72,18 @@ func TestDependabotAutoMergeWorkflow(t *testing.T) {
 		t.Error("auto-merge workflow missing SHA-pinned dependabot/fetch-metadata")
 	}
 	text := readWorkflow(t, path)
+	if !strings.Contains(text, "pull_request, not pull_request_target") {
+		t.Error("auto-merge workflow does not explain why it uses pull_request")
+	}
+	for _, raw := range jobSteps(t, job) {
+		step, ok := raw.(map[string]any)
+		if !ok {
+			t.Fatalf("step = %#v, want mapping", raw)
+		}
+		if strings.Contains(fmt.Sprint(step["if"]), "github.actor") {
+			t.Errorf("step %q gates on github.actor", step["name"])
+		}
+	}
 	for _, want := range []string{
 		"gh pr merge --auto --squash",
 		"needs-review",

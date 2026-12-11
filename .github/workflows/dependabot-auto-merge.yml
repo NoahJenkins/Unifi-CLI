@@ -2,14 +2,21 @@ name: Dependabot auto-merge
 
 # Squash auto-merge for Dependabot patch and minor updates and for GitHub
 # Actions updates. Majors get the needs-review label and wait for a human.
-# Runs on pull_request_target so Dependabot PRs get a write-capable token
-# without any secret; the job never checks out or runs pull request code. The
-# merge itself is made by GitHub once the required checks pass. Merges made
-# with GITHUB_TOKEN do not start push workflows; nothing here depends on one.
-# This workflow does not approve pull requests.
+# pull_request, not pull_request_target. GitHub's default policy for public
+# repositories blocks pull_request_target unless an Actions policy allows it.
+# pull_request is the safer event: this file does not check out or run pull
+# request code, and it does not read secrets. Dependabot's GITHUB_TOKEN stays
+# read-only unless the permissions key below raises it. The job runs for a
+# non-draft pull request into main whose author is dependabot[bot] and whose
+# head repository is this one. github.actor is not a job condition, so a
+# later push onto that branch still runs the update-type handling. Fork pull
+# requests never run the job. The merge itself is made by GitHub once the
+# required checks pass. Merges made with GITHUB_TOKEN do not start push
+# workflows; nothing here depends on one. This workflow does not approve
+# pull requests.
 
 on:
-  pull_request_target:
+  pull_request:
     branches: [main]
     types: [opened, reopened, synchronize, ready_for_review]
 
@@ -23,7 +30,11 @@ concurrency:
 
 jobs:
   auto-merge:
-    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.event.pull_request.draft == false
+    if: >-
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.base.ref == 'main' &&
+      github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
