@@ -36,7 +36,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: NoahJenkins/.github/pr-repair@9a08e157b33ce9e8099c1d697b48dc745321de6e # v1.1.1
+      - uses: NoahJenkins/.github/pr-repair@558a1578e81b4cf75ddf5b7e4bd5846dffb2f0a1 # v1.6.0
         with:
           mode: selftest
 
@@ -64,7 +64,7 @@ jobs:
     steps:
       - id: app
         if: vars.PR_REPAIR_APP_ID != ''
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: ${{ vars.PR_REPAIR_APP_ID }}
           private-key: ${{ secrets.PR_REPAIR_APP_PRIVATE_KEY }}
@@ -81,7 +81,7 @@ jobs:
         run: echo "::warning title=pr-repair::inactive; set the PR_REPAIR_APP_ID variable and PR_REPAIR_APP_PRIVATE_KEY secret (see pr-repair/README.md)"
       - id: engine
         if: vars.PR_REPAIR_APP_ID != ''
-        uses: NoahJenkins/.github/pr-repair@9a08e157b33ce9e8099c1d697b48dc745321de6e # v1.1.1
+        uses: NoahJenkins/.github/pr-repair@558a1578e81b4cf75ddf5b7e4bd5846dffb2f0a1 # v1.6.0
         with:
           mode: plan
           token: ${{ steps.app.outputs.token }}
@@ -107,7 +107,7 @@ jobs:
         task: ${{ fromJSON(needs.plan.outputs.tasks) }}
     steps:
       - if: matrix.task.kind != 'sync'
-        uses: NoahJenkins/.github/pr-repair@9a08e157b33ce9e8099c1d697b48dc745321de6e # v1.1.1
+        uses: NoahJenkins/.github/pr-repair@558a1578e81b4cf75ddf5b7e4bd5846dffb2f0a1 # v1.6.0
         with:
           mode: prepare
           token: ${{ github.token }}
@@ -126,7 +126,7 @@ jobs:
         task: ${{ fromJSON(needs.plan.outputs.tasks) }}
     steps:
       - if: matrix.task.kind != 'sync'
-        uses: NoahJenkins/.github/pr-repair@9a08e157b33ce9e8099c1d697b48dc745321de6e # v1.1.1
+        uses: NoahJenkins/.github/pr-repair@558a1578e81b4cf75ddf5b7e4bd5846dffb2f0a1 # v1.6.0
         with:
           mode: infer
           task: ${{ toJSON(matrix.task) }}
@@ -146,7 +146,7 @@ jobs:
         task: ${{ fromJSON(needs.plan.outputs.tasks) }}
     steps:
       - if: matrix.task.kind != 'review'
-        uses: NoahJenkins/.github/pr-repair@9a08e157b33ce9e8099c1d697b48dc745321de6e # v1.1.1
+        uses: NoahJenkins/.github/pr-repair@558a1578e81b4cf75ddf5b7e4bd5846dffb2f0a1 # v1.6.0
         with:
           mode: validate
           token: ${{ github.token }}
@@ -165,7 +165,7 @@ jobs:
         task: ${{ fromJSON(needs.plan.outputs.tasks) }}
     steps:
       - id: app
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: ${{ vars.PR_REPAIR_APP_ID }}
           private-key: ${{ secrets.PR_REPAIR_APP_PRIVATE_KEY }}
@@ -176,7 +176,7 @@ jobs:
           permission-issues: write
           permission-pull-requests: write
           permission-workflows: write
-      - uses: NoahJenkins/.github/pr-repair@9a08e157b33ce9e8099c1d697b48dc745321de6e # v1.1.1
+      - uses: NoahJenkins/.github/pr-repair@558a1578e81b4cf75ddf5b7e4bd5846dffb2f0a1 # v1.6.0
         with:
           mode: publish
           token: ${{ steps.app.outputs.token }}
