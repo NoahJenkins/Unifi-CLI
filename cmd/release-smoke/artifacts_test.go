@@ -30,6 +30,11 @@ import (
 func TestVerifyArtifactsAcceptsExactHardenedRelease(t *testing.T) {
 	t.Parallel()
 	fixture := newReleaseFixture(t)
+	// Real releases are compressed, so accept one archive in that form.
+	fixture.gzipLevel = gzip.DefaultCompression
+	compressed := target{goos: "linux", goarch: "amd64"}
+	fixture.replaceArchive(t, compressed, fixture.validArchiveEntries(compressed))
+	fixture.writeMetadata(t)
 	verifyReleaseFixture(t, fixture)
 }
 
@@ -928,6 +933,8 @@ type releaseFixture struct {
 	trustedBinaries       string
 	trustedSourceManifest string
 	sbomInventories       map[target]map[sbomComponentIdentity]struct{}
+	// gzipLevel applies to replaceArchive. The zero value is gzip.NoCompression.
+	gzipLevel int
 }
 
 type pinnedOutputSnapshot struct {
@@ -1299,7 +1306,7 @@ func (f *releaseFixture) replaceArchive(t *testing.T, target target, entries []a
 	if target.goos == "windows" {
 		writeZip(t, path, entries)
 	} else {
-		writeTarGz(t, path, entries)
+		writeTarGzLevel(t, path, entries, f.gzipLevel)
 	}
 	f.checksums[name] = fileSHA256(t, path)
 	for i := range f.artifacts {
@@ -1480,7 +1487,14 @@ func verifyReleaseFixtureFails(t *testing.T, fixture *releaseFixture) {
 	}
 }
 
+// writeTarGz stores the entries without compression. The release tests read
+// these archives many times, and inflating them dominated the suite.
 func writeTarGz(t *testing.T, path string, entries []archiveEntry) {
+	t.Helper()
+	writeTarGzLevel(t, path, entries, gzip.NoCompression)
+}
+
+func writeTarGzLevel(t *testing.T, path string, entries []archiveEntry, level int) {
 	t.Helper()
 	var raw bytes.Buffer
 	tarWriter := tar.NewWriter(&raw)
@@ -1521,7 +1535,10 @@ func writeTarGz(t *testing.T, path string, entries []archiveEntry) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gzipWriter := gzip.NewWriter(file)
+	gzipWriter, err := gzip.NewWriterLevel(file, level)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := gzipWriter.Write(raw.Bytes()); err != nil {
 		t.Fatal(err)
 	}

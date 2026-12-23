@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -962,5 +963,69 @@ func TestDoAcceptsLegacyOKEnvelope(t *testing.T) {
 	}
 	if err := c.Do(context.Background(), http.MethodPost, "/legacy", nil, nil); err != nil {
 		t.Fatalf("Do: %v", err)
+	}
+}
+
+func TestClientReusesConnectionsForConcurrentRequests(t *testing.T) {
+	const rounds = 5
+	var connections atomic.Int64
+	arrived := make(chan struct{})
+	release := make(chan struct{})
+	stop := make(chan struct{})
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		select {
+		case arrived <- struct{}{}:
+		case <-stop:
+			return
+		}
+		select {
+		case <-release:
+		case <-stop:
+			return
+		}
+		_, _ = io.WriteString(w, `{}`)
+	}))
+	srv.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		if state == http.StateNew {
+			connections.Add(1)
+		}
+	}
+	srv.StartTLS()
+	defer srv.Close()
+	defer close(stop)
+	c, err := client.NewWithAPIKey(testConfig(t, srv), "synthetic-key", "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	// Each round holds every request open at once, so a round needs exactly
+	// MaxConcurrentRequests connections and any extra one is a new handshake.
+	for range rounds {
+		errs := make(chan error, client.MaxConcurrentRequests)
+		for range client.MaxConcurrentRequests {
+			go func() {
+				errs <- c.DoOfficial(ctx, http.MethodGet, client.OfficialPath("info"), nil, nil)
+			}()
+		}
+		for range client.MaxConcurrentRequests {
+			select {
+			case <-arrived:
+			case <-ctx.Done():
+				t.Fatal("concurrent requests did not all reach the server")
+			}
+		}
+		for range client.MaxConcurrentRequests {
+			release <- struct{}{}
+		}
+		for range client.MaxConcurrentRequests {
+			if err := <-errs; err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if got := connections.Load(); got != client.MaxConcurrentRequests {
+		t.Fatalf("connections = %d after %d rounds, want %d", got, rounds, client.MaxConcurrentRequests)
 	}
 }

@@ -36,7 +36,9 @@ func newRoot(info buildinfo.Info) *cobra.Command {
 		SilenceErrors: true,
 		SilenceUsage:  true,
 	}
-	root.SetVersionTemplate("unifi version {{.Version}}\n")
+	// Keep Cobra's default version, help, and usage templates. Setting a custom
+	// one links text/template, which stops the linker from dropping unused
+	// methods and grows the binary by about 1.8 MB.
 	root.PersistentFlags().StringVar(&flagConfig, "config", "", "config file path")
 	root.PersistentFlags().StringVar(&flagProfile, "profile", "", "named controller profile")
 	root.PersistentFlags().BoolVar(&flagJSON, "json", false, "JSON output")
