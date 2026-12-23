@@ -121,7 +121,7 @@ type officialMutationAPI interface {
 }
 
 const (
-	officialDetailConcurrencyLimit = 4
+	officialDetailConcurrencyLimit = client.MaxConcurrentRequests
 	officialDetailRequestLimit     = 1000
 	officialDetailByteLimit        = 32 << 20
 	officialDetailOperationTimeout = 2 * time.Minute

@@ -39,6 +39,11 @@ type Client struct {
 	integrationSiteID string
 }
 
+// MaxConcurrentRequests is the most requests a caller may send at once on one
+// Client. The transport keeps this many idle connections, so a parallel batch
+// reuses them instead of repeating the TLS handshake.
+const MaxConcurrentRequests = 4
+
 const (
 	maxResponseBodyBytes           = 16 << 20
 	maxCACertBytes                 = 1 << 20
@@ -135,7 +140,8 @@ func newClient(cfg config.Config, apiKey, method string, store authstore.Store) 
 		tlsConfig.RootCAs = rootCAs
 	}
 	transport := &http.Transport{
-		TLSClientConfig: tlsConfig,
+		TLSClientConfig:     tlsConfig,
+		MaxIdleConnsPerHost: MaxConcurrentRequests,
 	}
 	return &Client{
 		cfg:        cfg,
