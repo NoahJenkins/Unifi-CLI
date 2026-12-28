@@ -32,8 +32,9 @@ All notable changes to this project are documented here. The format follows
   `--protocol` values the same in any letter case.
 - `port get` rejects an empty device argument. Earlier it returned a port of
   another device.
-- `port update --clear-name` no longer reports a conflict when the controller
-  shows its default port name after the custom name is cleared.
+- `port update --clear-name` and `--clear-profile` no longer report a conflict
+  when the controller shows its default name or profile after the custom value
+  is cleared.
 
 ### Security
 

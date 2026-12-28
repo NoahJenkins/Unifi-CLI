@@ -242,8 +242,9 @@ func canonicalPortOverrides(overrides []map[string]any) []map[string]any {
 	return canonical
 }
 
-// portMatchesInput does not check a cleared name, because the controller then
-// reports its own default name. The override document shows that it was cleared.
+// portMatchesInput does not check a cleared name or profile, because the
+// controller then reports its own default. The override document shows that the
+// value was cleared.
 func portMatchesInput(observed Port, in PortInput) bool {
 	if inputSetsPortName(in) && observed.Name != in.Name {
 		return false
@@ -254,10 +255,7 @@ func portMatchesInput(observed Port, in PortInput) bool {
 	if in.SetEnabled && (!observed.EnabledKnown || observed.Enabled != in.Enabled) {
 		return false
 	}
-	if inputSetsPortProfile(in) && observed.Profile != in.Profile {
-		return false
-	}
-	return !in.ClearProfile || observed.Profile == ""
+	return !inputSetsPortProfile(in) || observed.Profile == in.Profile
 }
 
 func (s *PortService) loadAuthoritativePort(ctx context.Context, deviceQuery string, portIdx int) (Port, []map[string]any, error) {
