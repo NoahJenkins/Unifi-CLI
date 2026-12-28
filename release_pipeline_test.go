@@ -16,12 +16,11 @@ import (
 )
 
 func TestReleaseSmokeDescribesExactTargetAndCommandContract(t *testing.T) {
-	// A fresh cache compiles the Go standard library too. Allow a bounded cold
-	// build on constrained offline runners while preserving the exact contract.
+	// Share the ambient build cache. An empty one recompiles the whole standard
+	// library on every run. The bound still allows a cold build on slow runners.
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "go", "run", "./cmd/release-smoke", "--describe")
-	cmd.Env = append(os.Environ(), "GOCACHE="+t.TempDir())
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("describe release smoke contract: %v\n%s", err, output)
