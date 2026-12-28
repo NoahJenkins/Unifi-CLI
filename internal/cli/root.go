@@ -86,9 +86,3 @@ func newVersionCmd() *cobra.Command {
 		},
 	}
 }
-
-func Execute() int {
-	root := NewRoot()
-	err := root.Execute()
-	return exitStatus(err)
-}
