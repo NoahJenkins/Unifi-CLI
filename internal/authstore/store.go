@@ -132,27 +132,23 @@ func (s *KeyringStore) Load(controller string) (string, bool, error) {
 	if err != nil {
 		return "", false, err
 	}
-	encoded, err := s.keyring.Get(serviceName, controllerAccount(normalized))
-	switch {
-	case err == nil:
-		apiKey, found, decodeErr := decodeRecord(encoded, normalized)
-		if decodeErr != nil || found {
-			return apiKey, found, decodeErr
-		}
-		// An unusable keyring record must not hide a valid fallback, which
-		// remains usable until a native save replaces it.
-		return s.readFallback(normalized)
-	case errors.Is(err, ErrNotFound), errors.Is(err, ErrKeyringUnavailable):
-		apiKey, found, fallbackErr := s.readFallback(normalized)
-		if fallbackErr != nil || found {
-			return apiKey, found, fallbackErr
-		}
-		if errors.Is(err, ErrKeyringUnavailable) {
-			return "", false, fmt.Errorf("load stored API key: %w", ErrKeyringUnavailable)
-		}
-		return "", false, nil
-	default:
+	encoded, keyringErr := s.keyring.Get(serviceName, controllerAccount(normalized))
+	if keyringErr != nil && !errors.Is(keyringErr, ErrNotFound) && !errors.Is(keyringErr, ErrKeyringUnavailable) {
 		return "", false, errors.New("load stored API key from keyring failed")
+	}
+	// A native save removes the fallback, so a fallback that exists was saved
+	// later than any key in the keyring.
+	apiKey, found, err := s.readFallback(normalized)
+	if err != nil || found {
+		return apiKey, found, err
+	}
+	switch {
+	case keyringErr == nil:
+		return decodeRecord(encoded, normalized)
+	case errors.Is(keyringErr, ErrKeyringUnavailable):
+		return "", false, fmt.Errorf("load stored API key: %w", ErrKeyringUnavailable)
+	default:
+		return "", false, nil
 	}
 }
 
