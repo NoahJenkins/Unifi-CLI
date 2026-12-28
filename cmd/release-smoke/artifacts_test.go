@@ -30,10 +30,13 @@ import (
 func TestVerifyArtifactsAcceptsExactHardenedRelease(t *testing.T) {
 	t.Parallel()
 	fixture := newReleaseFixture(t)
-	// Real releases are compressed, so accept one archive in that form.
+	// Real releases are compressed, so accept one archive of each format in
+	// that form.
 	fixture.gzipLevel = gzip.DefaultCompression
-	compressed := target{goos: "linux", goarch: "amd64"}
-	fixture.replaceArchive(t, compressed, fixture.validArchiveEntries(compressed))
+	fixture.zipMethod = zip.Deflate
+	for _, compressed := range []target{{goos: "linux", goarch: "amd64"}, {goos: "windows", goarch: "amd64"}} {
+		fixture.replaceArchive(t, compressed, fixture.validArchiveEntries(compressed))
+	}
 	fixture.writeMetadata(t)
 	verifyReleaseFixture(t, fixture)
 }
@@ -936,6 +939,8 @@ type releaseFixture struct {
 	sbomInventories       map[target]map[sbomComponentIdentity]struct{}
 	// gzipLevel applies to replaceArchive. The zero value is gzip.NoCompression.
 	gzipLevel int
+	// zipMethod applies to replaceArchive. The zero value is zip.Store.
+	zipMethod uint16
 }
 
 type pinnedOutputSnapshot struct {
@@ -1350,7 +1355,7 @@ func (f *releaseFixture) replaceArchive(t *testing.T, target target, entries []a
 	name := f.archiveName(target)
 	path := filepath.Join(f.dist, name)
 	if target.goos == "windows" {
-		writeZip(t, path, entries)
+		writeZipMethod(t, path, entries, f.zipMethod)
 	} else {
 		writeTarGzLevel(t, path, entries, f.gzipLevel)
 	}
@@ -1649,7 +1654,14 @@ func patchPAXHeaderNames(t *testing.T, data []byte, entries []archiveEntry) {
 
 const tarBlockSize = 512
 
+// writeZip stores the entries without compression, for the reason given at
+// writeTarGz.
 func writeZip(t *testing.T, path string, entries []archiveEntry) {
+	t.Helper()
+	writeZipMethod(t, path, entries, zip.Store)
+}
+
+func writeZipMethod(t *testing.T, path string, entries []archiveEntry, method uint16) {
 	t.Helper()
 	detachFixtureFile(t, path)
 	file, err := os.Create(path)
@@ -1658,7 +1670,7 @@ func writeZip(t *testing.T, path string, entries []archiveEntry) {
 	}
 	writer := zip.NewWriter(file)
 	for _, entry := range entries {
-		header := &zip.FileHeader{Name: entry.name, Method: zip.Deflate}
+		header := &zip.FileHeader{Name: entry.name, Method: method}
 		header.SetMode(entry.mode)
 		entryWriter, err := writer.CreateHeader(header)
 		if err != nil {
