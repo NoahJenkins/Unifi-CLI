@@ -107,19 +107,8 @@ func runPortList(device string) error {
 	}
 	svc := domain.NewPortService(rt.Client)
 	items, err := svc.List(context.Background(), device)
-	if err != nil {
-		code := rt.Emit("port", "list", nil, nil, err)
-		if code != 0 {
-			return err
-		}
-		return nil
-	}
-	if rt.JSON {
-		code := rt.Emit("port", "list", items, nil, nil)
-		if code != 0 {
-			return err
-		}
-		return nil
+	if err != nil || rt.JSON {
+		return emitRead(rt, "port", "list", items, err)
 	}
 	headers := []string{"DEVICE", "PORT", "NAME", "MEDIA", "SPEED", "POE", "ENABLED", "PROFILE"}
 	rows := make([][]string, 0, len(items))
@@ -145,19 +134,8 @@ func runPortGet(device string, portIdx int) error {
 	}
 	svc := domain.NewPortService(rt.Client)
 	p, err := svc.Get(context.Background(), device, portIdx)
-	if err != nil {
-		code := rt.Emit("port", "get", nil, nil, err)
-		if code != 0 {
-			return err
-		}
-		return nil
-	}
-	if rt.JSON {
-		code := rt.Emit("port", "get", p, nil, nil)
-		if code != 0 {
-			return err
-		}
-		return nil
+	if err != nil || rt.JSON {
+		return emitRead(rt, "port", "get", p, err)
 	}
 	fmt.Fprintf(rt.Out, "device_id: %s\n", render.SafeText(p.DeviceID))
 	fmt.Fprintf(rt.Out, "device_name: %s\n", render.SafeText(p.DeviceName))

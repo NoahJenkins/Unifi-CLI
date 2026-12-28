@@ -90,6 +90,12 @@ func emitErr(resource, action string, err error) error {
 	return err
 }
 
+// emitRead writes the outcome of a read: the error, or the data as JSON.
+func emitRead(rt *Runtime, resource, action string, data any, err error) error {
+	rt.Emit(resource, action, data, nil, err)
+	return err
+}
+
 // exitCodeError carries a process exit code after Emit already wrote output.
 // Execute maps it to the numeric code without re-printing.
 type exitCodeError int

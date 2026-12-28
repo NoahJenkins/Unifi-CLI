@@ -138,19 +138,8 @@ func runClientList() error {
 	}
 	svc := domain.NewClientService(rt.Client)
 	items, err := svc.List(context.Background())
-	if err != nil {
-		code := rt.Emit("client", "list", nil, nil, err)
-		if code != 0 {
-			return err
-		}
-		return nil
-	}
-	if rt.JSON {
-		code := rt.Emit("client", "list", items, nil, nil)
-		if code != 0 {
-			return err
-		}
-		return nil
+	if err != nil || rt.JSON {
+		return emitRead(rt, "client", "list", items, err)
 	}
 	headers := []string{"NAME", "MAC", "IP", "NETWORK", "ESSID", "WIRED", "BLOCKED"}
 	rows := make([][]string, 0, len(items))
@@ -175,19 +164,8 @@ func runClientGet(id string) error {
 	}
 	svc := domain.NewClientService(rt.Client)
 	c, err := svc.Get(context.Background(), id)
-	if err != nil {
-		code := rt.Emit("client", "get", nil, nil, err)
-		if code != 0 {
-			return err
-		}
-		return nil
-	}
-	if rt.JSON {
-		code := rt.Emit("client", "get", c, nil, nil)
-		if code != 0 {
-			return err
-		}
-		return nil
+	if err != nil || rt.JSON {
+		return emitRead(rt, "client", "get", c, err)
 	}
 	fmt.Fprintf(rt.Out, "id: %s\n", render.SafeText(c.ID))
 	fmt.Fprintf(rt.Out, "mac: %s\n", render.SafeText(c.MAC))

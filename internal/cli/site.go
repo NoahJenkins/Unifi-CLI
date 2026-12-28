@@ -46,19 +46,8 @@ func runSiteList() error {
 	}
 	svc := domain.NewSiteService(rt.Client)
 	items, err := svc.List(context.Background())
-	if err != nil {
-		code := rt.Emit("site", "list", nil, nil, err)
-		if code != 0 {
-			return err
-		}
-		return nil
-	}
-	if rt.JSON {
-		code := rt.Emit("site", "list", items, nil, nil)
-		if code != 0 {
-			return err
-		}
-		return nil
+	if err != nil || rt.JSON {
+		return emitRead(rt, "site", "list", items, err)
 	}
 	headers := []string{"NAME", "ID", "DESC", "ROLE"}
 	rows := make([][]string, 0, len(items))
@@ -75,19 +64,8 @@ func runSiteGet(id string) error {
 	}
 	svc := domain.NewSiteService(rt.Client)
 	s, err := svc.Get(context.Background(), id)
-	if err != nil {
-		code := rt.Emit("site", "get", nil, nil, err)
-		if code != 0 {
-			return err
-		}
-		return nil
-	}
-	if rt.JSON {
-		code := rt.Emit("site", "get", s, nil, nil)
-		if code != 0 {
-			return err
-		}
-		return nil
+	if err != nil || rt.JSON {
+		return emitRead(rt, "site", "get", s, err)
 	}
 	fmt.Fprintf(rt.Out, "id: %s\n", render.SafeText(s.ID))
 	fmt.Fprintf(rt.Out, "name: %s\n", render.SafeText(s.Name))

@@ -214,7 +214,7 @@ func newDNSResolversSetCmd() *cobra.Command {
 		Use:   "set",
 		Short: "Set DNS resolvers on a network",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			list := splitServers(servers)
+			list := splitCSV(servers)
 			if len(list) == 0 {
 				return emitErr("dns", "resolvers set", apperr.New(apperr.ValidationFailed, "--servers requires at least one address"))
 			}
@@ -228,18 +228,6 @@ func newDNSResolversSetCmd() *cobra.Command {
 	return cmd
 }
 
-func splitServers(s string) []string {
-	parts := strings.Split(s, ",")
-	out := make([]string, 0, len(parts))
-	for _, p := range parts {
-		p = strings.TrimSpace(p)
-		if p != "" {
-			out = append(out, p)
-		}
-	}
-	return out
-}
-
 func runDNSList() error {
 	rt, err := loadRuntime(true)
 	if err != nil {
@@ -247,19 +235,8 @@ func runDNSList() error {
 	}
 	svc := domain.NewDNSService(rt.Client)
 	items, err := svc.List(context.Background())
-	if err != nil {
-		code := rt.Emit("dns", "list", nil, nil, err)
-		if code != 0 {
-			return err
-		}
-		return nil
-	}
-	if rt.JSON {
-		code := rt.Emit("dns", "list", items, nil, nil)
-		if code != 0 {
-			return err
-		}
-		return nil
+	if err != nil || rt.JSON {
+		return emitRead(rt, "dns", "list", items, err)
 	}
 	headers := []string{"TYPE", "DOMAIN", "VALUE", "ENABLED", "ID"}
 	rows := make([][]string, 0, len(items))
@@ -276,19 +253,8 @@ func runDNSGet(id string) error {
 	}
 	svc := domain.NewDNSService(rt.Client)
 	r, err := svc.Get(context.Background(), id)
-	if err != nil {
-		code := rt.Emit("dns", "get", nil, nil, err)
-		if code != 0 {
-			return err
-		}
-		return nil
-	}
-	if rt.JSON {
-		code := rt.Emit("dns", "get", r, nil, nil)
-		if code != 0 {
-			return err
-		}
-		return nil
+	if err != nil || rt.JSON {
+		return emitRead(rt, "dns", "get", r, err)
 	}
 	fmt.Fprintf(rt.Out, "id: %s\n", render.SafeText(r.ID))
 	fmt.Fprintf(rt.Out, "type: %s\n", render.SafeText(r.Type))
@@ -397,19 +363,8 @@ func runDNSResolversList() error {
 	}
 	svc := domain.NewDNSService(rt.Client)
 	items, err := svc.ListResolvers(context.Background())
-	if err != nil {
-		code := rt.Emit("dns", "resolvers list", nil, nil, err)
-		if code != 0 {
-			return err
-		}
-		return nil
-	}
-	if rt.JSON {
-		code := rt.Emit("dns", "resolvers list", items, nil, nil)
-		if code != 0 {
-			return err
-		}
-		return nil
+	if err != nil || rt.JSON {
+		return emitRead(rt, "dns", "resolvers list", items, err)
 	}
 	headers := []string{"NETWORK", "DNS", "WAN", "ID"}
 	rows := make([][]string, 0, len(items))

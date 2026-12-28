@@ -127,19 +127,8 @@ func runDeviceList() error {
 	}
 	svc := domain.NewDeviceService(rt.Client)
 	items, err := svc.List(context.Background())
-	if err != nil {
-		code := rt.Emit("device", "list", nil, nil, err)
-		if code != 0 {
-			return err
-		}
-		return nil
-	}
-	if rt.JSON {
-		code := rt.Emit("device", "list", items, nil, nil)
-		if code != 0 {
-			return err
-		}
-		return nil
+	if err != nil || rt.JSON {
+		return emitRead(rt, "device", "list", items, err)
 	}
 	headers := []string{"NAME", "MAC", "MODEL", "TYPE", "STATE", "IP"}
 	rows := make([][]string, 0, len(items))
@@ -156,19 +145,8 @@ func runDeviceGet(id string) error {
 	}
 	svc := domain.NewDeviceService(rt.Client)
 	d, err := svc.Get(context.Background(), id)
-	if err != nil {
-		code := rt.Emit("device", "get", nil, nil, err)
-		if code != 0 {
-			return err
-		}
-		return nil
-	}
-	if rt.JSON {
-		code := rt.Emit("device", "get", d, nil, nil)
-		if code != 0 {
-			return err
-		}
-		return nil
+	if err != nil || rt.JSON {
+		return emitRead(rt, "device", "get", d, err)
 	}
 	fmt.Fprintf(rt.Out, "id: %s\n", render.SafeText(d.ID))
 	fmt.Fprintf(rt.Out, "mac: %s\n", render.SafeText(d.MAC))
