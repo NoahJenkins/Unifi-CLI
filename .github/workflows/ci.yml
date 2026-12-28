@@ -28,11 +28,24 @@ jobs:
           persist-credentials: false
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        id: go
         timeout-minutes: 3
         with:
           go-version: 1.27.x
           check-latest: true
-          cache-dependency-path: go.sum
+          cache: false
+
+      # setup-go gives every job on one OS the same cache key, and the first job
+      # to finish saves it. The short jobs always won, so this job never had its
+      # own packages cached. The fallback key keeps go.sum changes warm.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        timeout-minutes: 5
+        with:
+          path: |
+            ${{ steps.go.outputs.GOCACHE }}
+            ${{ steps.go.outputs.GOMODCACHE }}
+          key: go-test-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
+          restore-keys: go-test-${{ runner.os }}-${{ runner.arch }}-
 
       - name: download Go modules
         timeout-minutes: 5
@@ -41,6 +54,8 @@ jobs:
       - name: smoke (build + vet + unit tests)
         shell: bash
         env:
+          # Reuse compiled packages, never test results from an earlier run.
+          GOFLAGS: -count=1
           UNIFI_RACE: ${{ runner.os == 'Linux' && '1' || '0' }}
         run: bash ./scripts/smoke.sh
 
@@ -101,11 +116,22 @@ jobs:
           persist-credentials: false
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        id: go
         timeout-minutes: 3
         with:
           go-version: 1.27.x
           check-latest: true
-          cache-dependency-path: go.sum
+          cache: false
+
+      # Fuzz builds are instrumented, so no other job can supply their packages.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        timeout-minutes: 5
+        with:
+          path: |
+            ${{ steps.go.outputs.GOCACHE }}
+            ${{ steps.go.outputs.GOMODCACHE }}
+          key: go-fuzz-${{ matrix.package }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
+          restore-keys: go-fuzz-${{ matrix.package }}-
 
       - name: download Go modules
         timeout-minutes: 5
