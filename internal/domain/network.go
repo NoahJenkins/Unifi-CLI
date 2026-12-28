@@ -456,7 +456,9 @@ func officialNetworkTransitionBody(current map[string]any, in NetworkInput, targ
 		transition.Name = in.Name
 	}
 	transition.Purpose = strings.ToLower(targetManagement)
-	transition.VLAN = &vlan
+	if transition.VLAN == nil {
+		transition.VLAN = &vlan
+	}
 	transition.Enabled = boolField(current, "enabled")
 	transition.SetEnabled = true
 	if in.SetEnabled {
@@ -471,6 +473,14 @@ func officialNetworkTransitionBody(current map[string]any, in NetworkInput, targ
 	}
 	if guarding, exists := current["dhcpGuarding"]; exists {
 		body["dhcpGuarding"] = deepCloneValue(guarding)
+	}
+	// Keep the current value of each setting that both modes have. The create
+	// defaults in body apply only to settings the current mode does not have.
+	for _, key := range []string{"isolationEnabled", "internetAccessEnabled", "cellularBackupEnabled"} {
+		value, exists := current[key]
+		if _, applies := body[key]; exists && applies {
+			body[key] = value
+		}
 	}
 	return body, nil
 }
@@ -877,6 +887,15 @@ func officialNetworkSnapshot(raw map[string]any) map[string]any {
 	snapshot["enabled"] = boolField(raw, "enabled")
 	if mdns, ok := raw["mdnsForwardingEnabled"].(bool); ok {
 		snapshot["mdns_forwarding_enabled"] = mdns
+	}
+	for key, name := range map[string]string{
+		"isolationEnabled":      "isolation_enabled",
+		"internetAccessEnabled": "internet_access_enabled",
+		"cellularBackupEnabled": "cellular_backup_enabled",
+	} {
+		if value, ok := raw[key].(bool); ok {
+			snapshot[name] = value
+		}
 	}
 	if deviceID := strField(raw, "deviceId"); deviceID != "" {
 		snapshot["device_id"] = deviceID

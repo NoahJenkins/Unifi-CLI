@@ -249,3 +249,104 @@ func TestOfficialNetworkCompleteTransitionAppliesOneFullDocument(t *testing.T) {
 		t.Fatalf("transition body = %#v\nwant = %#v", puts[0].body, want)
 	}
 }
+
+func TestOfficialNetworkTransitionKeepsPolicySettings(t *testing.T) {
+	const id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+	tests := []struct {
+		name, from string
+		current    map[string]any
+		in         domain.NetworkInput
+		want       map[string]any
+		before     map[string]any
+		after      map[string]any
+	}{
+		{
+			name: "gateway to switch", from: "GATEWAY",
+			current: map[string]any{"isolationEnabled": true, "cellularBackupEnabled": true, "internetAccessEnabled": false},
+			in: domain.NetworkInput{Purpose: "switch", SetPurpose: true, DeviceID: switchDeviceID, SetDeviceID: true,
+				Subnet: "198.51.100.1/24", SetSubnet: true, DHCPMode: "none", SetDHCPMode: true},
+			want:   map[string]any{"isolationEnabled": true, "cellularBackupEnabled": true, "internetAccessEnabled": nil},
+			before: map[string]any{"isolation_enabled": true, "cellular_backup_enabled": true, "internet_access_enabled": false},
+			after:  map[string]any{"isolation_enabled": true, "cellular_backup_enabled": true, "internet_access_enabled": nil},
+		},
+		{
+			name: "switch to gateway", from: "SWITCH",
+			current: map[string]any{"isolationEnabled": true, "cellularBackupEnabled": true},
+			in: domain.NetworkInput{Purpose: "gateway", SetPurpose: true,
+				Subnet: "198.51.100.1/24", SetSubnet: true, DHCPMode: "none", SetDHCPMode: true},
+			want:   map[string]any{"isolationEnabled": true, "cellularBackupEnabled": true, "internetAccessEnabled": true},
+			before: map[string]any{"isolation_enabled": true, "cellular_backup_enabled": true, "internet_access_enabled": nil},
+			after:  map[string]any{"isolation_enabled": true, "cellular_backup_enabled": true, "internet_access_enabled": true},
+		},
+		{
+			name: "gateway to unmanaged", from: "GATEWAY",
+			current: map[string]any{"isolationEnabled": true, "cellularBackupEnabled": true, "internetAccessEnabled": false},
+			in:      domain.NetworkInput{Purpose: "unmanaged", SetPurpose: true},
+			want:    map[string]any{"isolationEnabled": nil, "cellularBackupEnabled": nil, "internetAccessEnabled": nil},
+			before:  map[string]any{"isolation_enabled": true, "cellular_backup_enabled": true, "internet_access_enabled": false},
+			after:   map[string]any{"isolation_enabled": nil, "cellular_backup_enabled": nil, "internet_access_enabled": nil},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			doc := officialNetworkDocumentForManagement(tt.from)
+			for key, value := range tt.current {
+				doc[key] = value
+			}
+			api := networkMutationAPIForDocument(doc)
+			svc := domain.NewNetworkService(api)
+			p, _, err := svc.Update(context.Background(), id, tt.in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			requireMapValues(t, "plan before", p.Changes[0].Before.(map[string]any), tt.before)
+			requireMapValues(t, "plan after", p.Changes[0].After.(map[string]any), tt.after)
+
+			detailPath := client.OfficialPath("sites", mutationSiteID, "networks", id)
+			api.mutate = func(_, _ string, in, out any) error {
+				observed := cloneMutationTestValue(in).(map[string]any)
+				observed["id"] = id
+				api.details[detailPath] = observed
+				return copyTestJSON(observed, out)
+			}
+			if _, err := svc.ApplyUpdate(context.Background(), id, tt.in); err != nil {
+				t.Fatal(err)
+			}
+			puts := mutationCalls(api.official, http.MethodPut)
+			if len(puts) != 1 {
+				t.Fatalf("PUTs = %d, want 1", len(puts))
+			}
+			requireMapValues(t, "PUT body", puts[0].body.(map[string]any), tt.want)
+		})
+	}
+}
+
+// requireMapValues compares selected keys; a nil want means the key is absent.
+func requireMapValues(t *testing.T, label string, got, want map[string]any) {
+	t.Helper()
+	for key, value := range want {
+		if got[key] != value {
+			t.Errorf("%s %s = %v, want %v", label, key, got[key], value)
+		}
+	}
+}
+
+func TestOfficialNetworkTransitionAppliesVLAN(t *testing.T) {
+	const id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+	in := domain.NetworkInput{
+		Purpose: "switch", SetPurpose: true, DeviceID: switchDeviceID, SetDeviceID: true,
+		Subnet: "198.51.100.1/24", SetSubnet: true, DHCPMode: "none", SetDHCPMode: true, VLAN: intPtr(50),
+	}
+	svc := domain.NewNetworkService(networkMutationAPI())
+	p, _, err := svc.Update(context.Background(), id, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := p.Changes[0].After.(map[string]any)["vlan"]; got != 50 {
+		t.Fatalf("planned VLAN = %v, want 50", got)
+	}
+	in.VLAN = intPtr(4050)
+	if _, _, err := svc.Update(context.Background(), id, in); !apperr.Is(err, apperr.ValidationFailed) {
+		t.Fatalf("out-of-range VLAN error = %v, want validation failure", err)
+	}
+}
