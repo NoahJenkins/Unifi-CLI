@@ -47,10 +47,7 @@ func TestFetchOfficialAllReturnsEmptyPage(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	c, err := client.NewWithAPIKey(testConfig(t, srv), "key", "interactive_api_key")
-	if err != nil {
-		t.Fatalf("NewWithAPIKey: %v", err)
-	}
+	c := newTestClient(t, srv)
 	got, err := client.FetchOfficialAll[officialFixtureResource](context.Background(), c, "/proxy/network/integration/v1/resources")
 	if err != nil {
 		t.Fatalf("FetchOfficialAll: %v", err)
@@ -69,10 +66,7 @@ func TestFetchOfficialAllReturnsSinglePageAndPreservesExistingQuery(t *testing.T
 	}))
 	defer srv.Close()
 
-	c, err := client.NewWithAPIKey(testConfig(t, srv), "key", "interactive_api_key")
-	if err != nil {
-		t.Fatalf("NewWithAPIKey: %v", err)
-	}
+	c := newTestClient(t, srv)
 	got, err := client.FetchOfficialAll[officialFixtureResource](context.Background(), c, "/proxy/network/integration/v1/resources?filter=switch+%26+ap")
 	if err != nil {
 		t.Fatalf("FetchOfficialAll: %v", err)
@@ -102,10 +96,7 @@ func TestFetchOfficialAllAdvancesByCountUntilTotalCountReached(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	c, err := client.NewWithAPIKey(testConfig(t, srv), "key", "interactive_api_key")
-	if err != nil {
-		t.Fatalf("NewWithAPIKey: %v", err)
-	}
+	c := newTestClient(t, srv)
 	got, err := client.FetchOfficialAll[officialFixtureResource](context.Background(), c, "/proxy/network/integration/v1/resources")
 	if err != nil {
 		t.Fatalf("FetchOfficialAll: %v", err)
@@ -141,12 +132,9 @@ func TestFetchOfficialAllRejectsMalformedPages(t *testing.T) {
 				_, _ = w.Write(officialFixture(t, tt.fixture))
 			}))
 			defer srv.Close()
-			c, err := client.NewWithAPIKey(testConfig(t, srv), "key", "interactive_api_key")
-			if err != nil {
-				t.Fatalf("NewWithAPIKey: %v", err)
-			}
+			c := newTestClient(t, srv)
 
-			_, err = client.FetchOfficialAll[officialFixtureResource](context.Background(), c, "/proxy/network/integration/v1/resources")
+			_, err := client.FetchOfficialAll[officialFixtureResource](context.Background(), c, "/proxy/network/integration/v1/resources")
 			if !apperr.Is(err, apperr.Internal) || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("error = %v, want internal malformed-page error containing %q", err, tt.want)
 			}
@@ -161,12 +149,9 @@ func TestFetchOfficialAllRejectsNonProgressingPage(t *testing.T) {
 		_, _ = w.Write(officialFixture(t, "resources-non-progressing.json"))
 	}))
 	defer srv.Close()
-	c, err := client.NewWithAPIKey(testConfig(t, srv), "key", "interactive_api_key")
-	if err != nil {
-		t.Fatalf("NewWithAPIKey: %v", err)
-	}
+	c := newTestClient(t, srv)
 
-	_, err = client.FetchOfficialAll[officialFixtureResource](context.Background(), c, "/proxy/network/integration/v1/resources")
+	_, err := client.FetchOfficialAll[officialFixtureResource](context.Background(), c, "/proxy/network/integration/v1/resources")
 	if !apperr.Is(err, apperr.Internal) || !strings.Contains(err.Error(), "did not advance") {
 		t.Fatalf("error = %v, want fail-closed non-progress error", err)
 	}
@@ -193,12 +178,9 @@ func TestFetchOfficialAllRejectsChangingTotalCount(t *testing.T) {
 		})
 	}))
 	defer srv.Close()
-	c, err := client.NewWithAPIKey(testConfig(t, srv), "key", "interactive_api_key")
-	if err != nil {
-		t.Fatalf("NewWithAPIKey: %v", err)
-	}
+	c := newTestClient(t, srv)
 
-	_, err = client.FetchOfficialAll[officialFixtureResource](context.Background(), c, "/proxy/network/integration/v1/resources")
+	_, err := client.FetchOfficialAll[officialFixtureResource](context.Background(), c, "/proxy/network/integration/v1/resources")
 	if !apperr.Is(err, apperr.Internal) || !strings.Contains(err.Error(), "totalCount changed") {
 		t.Fatalf("error = %v, want changing-totalCount failure", err)
 	}
@@ -217,12 +199,9 @@ func TestFetchOfficialAllRejectsExcessiveTotalCountBeforeSecondRequest(t *testin
 		})
 	}))
 	defer srv.Close()
-	c, err := client.NewWithAPIKey(testConfig(t, srv), "key", "interactive_api_key")
-	if err != nil {
-		t.Fatalf("NewWithAPIKey: %v", err)
-	}
+	c := newTestClient(t, srv)
 
-	_, err = client.FetchOfficialAll[officialFixtureResource](context.Background(), c, "/proxy/network/integration/v1/resources")
+	_, err := client.FetchOfficialAll[officialFixtureResource](context.Background(), c, "/proxy/network/integration/v1/resources")
 	if !apperr.Is(err, apperr.Internal) || !strings.Contains(err.Error(), "exceeds maximum") {
 		t.Fatalf("error = %v, want excessive-totalCount failure", err)
 	}
@@ -276,12 +255,9 @@ func TestFetchOfficialAllMapsPermissionDeniedWithoutResponseSecrets(t *testing.T
 		_, _ = io.WriteString(w, `{"message":"api-key=do-not-render"}`)
 	}))
 	defer srv.Close()
-	c, err := client.NewWithAPIKey(testConfig(t, srv), "key", "interactive_api_key")
-	if err != nil {
-		t.Fatalf("NewWithAPIKey: %v", err)
-	}
+	c := newTestClient(t, srv)
 
-	_, err = client.FetchOfficialAll[officialFixtureResource](context.Background(), c, "/proxy/network/integration/v1/resources")
+	_, err := client.FetchOfficialAll[officialFixtureResource](context.Background(), c, "/proxy/network/integration/v1/resources")
 	if !apperr.Is(err, apperr.PermissionDenied) {
 		t.Fatalf("error = %v, want permission_denied", err)
 	}
@@ -370,10 +346,7 @@ func TestDoOfficialDecodesFullEnvelopeWhileDecodeDataRemainsLegacy(t *testing.T)
 		_, _ = w.Write(body)
 	}))
 	defer srv.Close()
-	c, err := client.NewWithAPIKey(testConfig(t, srv), "key", "interactive_api_key")
-	if err != nil {
-		t.Fatalf("NewWithAPIKey: %v", err)
-	}
+	c := newTestClient(t, srv)
 	var page struct{ Offset, Count, TotalCount int }
 	if err := c.DoOfficial(context.Background(), http.MethodGet, "/proxy/network/integration/v1/resources", nil, &page); err != nil {
 		t.Fatalf("DoOfficial: %v", err)

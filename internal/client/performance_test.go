@@ -6,39 +6,19 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"strconv"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/noahjenkins/unifi-cli/internal/client"
-	"github.com/noahjenkins/unifi-cli/internal/config"
 )
 
 type performanceResource struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
-}
-
-func benchmarkConfig(b *testing.B, srv *httptest.Server) config.Config {
-	b.Helper()
-	u, err := url.Parse(srv.URL)
-	if err != nil {
-		b.Fatal(err)
-	}
-	host, portText, err := net.SplitHostPort(u.Host)
-	if err != nil {
-		b.Fatal(err)
-	}
-	port, err := strconv.Atoi(portText)
-	if err != nil {
-		b.Fatal(err)
-	}
-	return config.Config{Host: host, Port: port, Insecure: true, Site: "default", Timeout: 30 * time.Second}
 }
 
 func newSilentTLSServer(handler http.Handler) *httptest.Server {
@@ -64,7 +44,9 @@ func BenchmarkOfficialCollection10000(b *testing.B) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"offset": offset, "limit": 100, "count": count, "totalCount": total, "data": items})
 	}))
 	defer srv.Close()
-	c, err := client.NewWithAPIKey(benchmarkConfig(b, srv), "synthetic-key", "benchmark")
+	cfg := testConfig(b, srv)
+	cfg.Timeout = 30 * time.Second
+	c, err := client.NewWithAPIKey(cfg, "synthetic-key", "benchmark")
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -84,7 +66,9 @@ func BenchmarkOfficialDetailReads1000(b *testing.B) {
 		_ = json.NewEncoder(w).Encode(performanceResource{ID: r.URL.Path, Name: "Resource"})
 	}))
 	defer srv.Close()
-	c, err := client.NewWithAPIKey(benchmarkConfig(b, srv), "synthetic-key", "benchmark")
+	cfg := testConfig(b, srv)
+	cfg.Timeout = 30 * time.Second
+	c, err := client.NewWithAPIKey(cfg, "synthetic-key", "benchmark")
 	if err != nil {
 		b.Fatal(err)
 	}

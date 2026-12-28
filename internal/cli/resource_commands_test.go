@@ -759,6 +759,9 @@ var schemaV1 = sync.OnceValues(func() (*jsonschema.Schema, error) {
 	return compiler.Compile("schema-v1.json")
 })
 
+// AssertSchemaV1Document is for the tests in package cli_test.
+var AssertSchemaV1Document = assertSchemaV1Document
+
 func assertSchemaV1Document(t *testing.T, document any) {
 	t.Helper()
 	schema, err := schemaV1()

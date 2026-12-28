@@ -517,7 +517,7 @@ func verifyArtifacts(ctx context.Context, dist, expectedVersion, expectedCommit,
 	if err := verifyNativeCommands(ctx, root, trustedNative, expectedVersion, expectedCommit, ""); err != nil {
 		return fmt.Errorf("trusted native binary: %w", err)
 	}
-	data, err := readReleaseFile(filepath.Join(dist, "artifacts.json"), maxReleaseManifestBytes)
+	data, err := fileutil.ReadRegularFile(filepath.Join(dist, "artifacts.json"), maxReleaseManifestBytes)
 	if err != nil {
 		return fmt.Errorf("read artifacts.json: %w", err)
 	}
@@ -1013,7 +1013,7 @@ func sanitizedCommandEnv(environ []string) []string {
 }
 
 func readChecksums(path string) (map[string]string, error) {
-	data, err := readReleaseFile(path, maxReleaseManifestBytes)
+	data, err := fileutil.ReadRegularFile(path, maxReleaseManifestBytes)
 	if err != nil {
 		return nil, fmt.Errorf("read checksums: %w", err)
 	}
@@ -1039,10 +1039,6 @@ func readChecksums(path string) (map[string]string, error) {
 		return nil, fmt.Errorf("checksum manifest is empty")
 	}
 	return result, nil
-}
-
-func readReleaseFile(path string, maxBytes int64) ([]byte, error) {
-	return fileutil.ReadRegularFile(path, maxBytes)
 }
 
 func verifyChecksum(ctx context.Context, path, want string) error {
@@ -1629,7 +1625,7 @@ func openReleaseFile(path string, maxBytes int64) (*os.File, int64, error) {
 }
 
 func inspectCycloneDXSBOM(sbomPath, archiveName, expectedVersion string, executable archiveExecutable, expectedInventory map[sbomComponentIdentity]struct{}) error {
-	data, err := readReleaseFile(sbomPath, maxReleaseSBOMBytes)
+	data, err := fileutil.ReadRegularFile(sbomPath, maxReleaseSBOMBytes)
 	if err != nil {
 		return err
 	}
@@ -1770,7 +1766,7 @@ func hashFile(ctx context.Context, digest hash.Hash, path string, maxBytes int64
 }
 
 func inspectGoReleaserMetadata(path, expectedVersion, expectedCommit string) error {
-	data, err := readReleaseFile(path, maxReleaseManifestBytes)
+	data, err := fileutil.ReadRegularFile(path, maxReleaseManifestBytes)
 	if err != nil {
 		return err
 	}

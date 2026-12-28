@@ -117,7 +117,7 @@ func TestProfileStoreSelectRepairsMalformedMarker(t *testing.T) {
 }
 
 func TestProfileStoreRejectsMarkerWhitespaceAndExtraLines(t *testing.T) {
-	for _, contents := range []string{" home\n", "home \n", "home\nextra\n", "home\n\n"} {
+	for _, contents := range []string{" home\n", "home \n", "home\nextra\n", "home\n\n", "home", "\n"} {
 		t.Run(strings.ReplaceAll(contents, "\n", "newline"), func(t *testing.T) {
 			configHome := t.TempDir()
 			if err := os.WriteFile(filepath.Join(configHome, "current-profile"), []byte(contents), 0o600); err != nil {
@@ -338,19 +338,6 @@ func TestProfileStoreSelectedRejectsUnsafeMarkers(t *testing.T) {
 			t.Fatalf("Selected error = %v, want symbolic-link rejection", err)
 		}
 	})
-
-	for _, contents := range []string{"home", "\n"} {
-		t.Run("contents "+strings.ReplaceAll(contents, "\n", "newline"), func(t *testing.T) {
-			configHome := t.TempDir()
-			if err := os.WriteFile(filepath.Join(configHome, "current-profile"), []byte(contents), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			store := config.NewProfileStore(config.ProfileOptions{ConfigHome: configHome})
-			if _, _, err := store.Selected(); err == nil {
-				t.Fatalf("Selected unexpectedly accepted %q", contents)
-			}
-		})
-	}
 }
 
 func TestResolveSelectionRejectsInvalidProfileAndMarker(t *testing.T) {
