@@ -92,35 +92,11 @@ func printData(w io.Writer, data any) {
 		fmt.Fprintf(w, "credential_source: %s\n", render.SafeText(v.CredentialSource))
 		fmt.Fprintf(w, "ready: %t\n", v.Ready)
 	case map[string]any:
-		keys := make([]string, 0, len(v))
-		for k := range v {
-			keys = append(keys, k)
-		}
 		// stable-ish order for common fields first
 		order := []string{"profile", "path", "host", "site", "auth_method", "port", "insecure", "ca_cert", "safe_mode", "timeout", "selected", "valid"}
-		seen := map[string]bool{}
 		for _, k := range order {
 			if val, ok := v[k]; ok {
 				fmt.Fprintf(w, "%s: %s\n", k, render.SafeText(fmt.Sprint(val)))
-				seen[k] = true
-			}
-		}
-		for _, k := range keys {
-			if !seen[k] {
-				fmt.Fprintf(w, "%s: %s\n", k, render.SafeText(fmt.Sprint(v[k])))
-			}
-		}
-	case map[string]string:
-		seen := map[string]bool{}
-		for _, k := range []string{"host", "site", "auth_method", "path"} {
-			if val, ok := v[k]; ok {
-				fmt.Fprintf(w, "%s: %s\n", k, render.SafeText(val))
-				seen[k] = true
-			}
-		}
-		for k, val := range v {
-			if !seen[k] {
-				fmt.Fprintf(w, "%s: %s\n", k, render.SafeText(val))
 			}
 		}
 	default:

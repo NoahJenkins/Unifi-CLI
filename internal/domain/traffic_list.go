@@ -168,15 +168,6 @@ func (s *TrafficListService) prepareUpdate(ctx context.Context, query string, in
 	if err != nil {
 		return TrafficList{}, TrafficList{}, err
 	}
-	if in.Type != "" {
-		kind, err := canonicalTrafficListType(in.Type)
-		if err != nil {
-			return TrafficList{}, TrafficList{}, err
-		}
-		if kind != current.Type {
-			return TrafficList{}, TrafficList{}, apperr.New(apperr.ValidationFailed, "traffic list type cannot be changed")
-		}
-	}
 	expected := current
 	if in.SetName || in.Name != "" {
 		expected.Name = in.Name

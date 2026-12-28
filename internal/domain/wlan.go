@@ -117,7 +117,6 @@ func (s *WlanService) Get(ctx context.Context, id string) (Wlan, error) {
 }
 
 func (s *WlanService) Create(ctx context.Context, in WlanInput) (plan.Plan, error) {
-	_ = ctx
 	if err := validateWlanCreate(in); err != nil {
 		return plan.Plan{}, err
 	}
@@ -427,11 +426,6 @@ func (s *WlanService) prepareOfficialUpdate(ctx context.Context, query string, i
 	}
 	if err := validateWlanSecurityTransition(doc.normalized, in); err != nil {
 		return wlanDocument{}, nil, err
-	}
-	if inputSetsWlanPassword(in) {
-		if err := validateOfficialWlanPassphrase(in.Password); err != nil {
-			return wlanDocument{}, nil, err
-		}
 	}
 	if inputSetsWlanBroadcastingAPs(in) && !validOfficialWlanBroadcastingFilter(doc.wire["broadcastingDeviceFilter"]) {
 		return wlanDocument{}, nil, apperr.New(apperr.Conflict, "WLAN broadcasting filter is malformed or unsupported")

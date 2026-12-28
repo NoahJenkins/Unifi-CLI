@@ -112,17 +112,11 @@ func FetchOfficialAll[T any](ctx context.Context, c *Client, path string) ([]T, 
 		} else if totalCount != expectedTotal {
 			return nil, apperr.Newf(apperr.Internal, "official API totalCount changed from %d to %d", expectedTotal, totalCount)
 		}
-		if len(all) > maxOfficialItems-pageCount {
-			return nil, apperr.Newf(apperr.Internal, "official API items exceed maximum of %d", maxOfficialItems)
-		}
 		all = append(all, (*page.Data)...)
 
 		nextOffset := pageOffset + pageCount
 		if nextOffset >= totalCount {
 			return all, nil
-		}
-		if nextOffset <= offset {
-			return nil, apperr.Newf(apperr.Internal, "official API page at offset %d did not advance", offset)
 		}
 		offset = nextOffset
 	}

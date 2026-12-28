@@ -176,7 +176,6 @@ func (s *NetworkService) Create(ctx context.Context, in NetworkInput) (plan.Plan
 	if err != nil {
 		return plan.Plan{}, err
 	}
-	_ = ctx
 	p := plan.Create("network", in.Name,
 		fmt.Sprintf("create network %s", in.Name),
 		after,
@@ -722,9 +721,6 @@ func officialNetworkCreateDHCP(in NetworkInput, management string, prefix netip.
 	if !in.SetDHCPMode {
 		if in.DHCPEnabled || inputSetsNetworkDHCPDetails(in) {
 			return nil, apperr.New(apperr.ValidationFailed, "DHCP fields require --dhcp-mode; a DHCP range is never inferred")
-		}
-		if in.SetDHCPEnabled && !in.DHCPEnabled {
-			return nil, nil
 		}
 		return nil, nil
 	}

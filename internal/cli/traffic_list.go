@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"strconv"
-	"strings"
 
 	"github.com/noahjenkins/unifi-cli/internal/domain"
 	"github.com/noahjenkins/unifi-cli/internal/plan"
@@ -140,12 +139,4 @@ func runTrafficListDelete(query string) error {
 		return p.Changes, err
 	}, func(target plan.Target) (any, error) { return svc.ApplyDelete(ctx, target.ID()) })
 	return emittedExit(code)
-}
-
-func trafficListItemsText(items []domain.TrafficListItem) string {
-	values := make([]string, len(items))
-	for index, item := range items {
-		values[index] = item.Type
-	}
-	return strings.Join(values, ",")
 }

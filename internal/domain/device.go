@@ -626,17 +626,8 @@ func anyToString(v any) string {
 			return strconv.FormatInt(int64(t), 10)
 		}
 		return strconv.FormatFloat(t, 'f', -1, 64)
-	case float32:
-		if float64(t) == float64(int64(t)) {
-			return strconv.FormatInt(int64(t), 10)
-		}
-		return strconv.FormatFloat(float64(t), 'f', -1, 32)
 	case int:
 		return strconv.Itoa(t)
-	case int64:
-		return strconv.FormatInt(t, 10)
-	case jsonNumber:
-		return t.String()
 	default:
 		s := fmt.Sprint(t)
 		if s == "" || s == "<nil>" {
@@ -669,21 +660,7 @@ func asInt(v any) (int, bool) {
 		return int(t), true
 	case int:
 		return t, true
-	case int64:
-		return int(t), true
-	case jsonNumber:
-		n, err := t.Int64()
-		if err != nil {
-			return 0, false
-		}
-		return int(n), true
 	default:
 		return 0, false
 	}
-}
-
-// jsonNumber matches encoding/json.Number without importing for the type assert path.
-type jsonNumber interface {
-	Int64() (int64, error)
-	String() string
 }

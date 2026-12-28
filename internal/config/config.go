@@ -8,7 +8,6 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -30,18 +29,7 @@ type Config struct {
 	Timeout  time.Duration `yaml:"timeout"`
 }
 
-func DefaultPath() string {
-	if v := os.Getenv("UNIFI_CONFIG"); v != "" {
-		return v
-	}
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".config", "unifi-cli", "config.yaml")
-}
-
 func Load(path string) (Config, error) {
-	if path == "" {
-		path = DefaultPath()
-	}
 	cfg := Config{
 		Port:     443,
 		Site:     "default",
@@ -73,7 +61,6 @@ func Load(path string) (Config, error) {
 	} else if !os.IsNotExist(err) {
 		return Config{}, err
 	}
-	// timeout may unmarshal as nanoseconds if int; support string via custom if needed later
 	overrideString(&cfg.Host, "UNIFI_HOST")
 	overrideString(&cfg.CACert, "UNIFI_CA_CERT")
 	overrideString(&cfg.Site, "UNIFI_SITE")

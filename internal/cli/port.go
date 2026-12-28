@@ -193,9 +193,6 @@ func runPortUpdate(device string, portIdx int, in domain.PortInput) error {
 			if err != nil {
 				return plan.PreparedMutation{}, err
 			}
-			if len(p.Changes) != 1 || p.Changes[0].ID == "" {
-				return plan.PreparedMutation{}, fmt.Errorf("port update produced invalid target plan")
-			}
 			risk, experimental := task7MutationPolicy("port", "update")
 			return plan.Targeted(p, p.Changes[0].ID, snapshot, risk, experimental)
 		},
