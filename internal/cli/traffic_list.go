@@ -103,17 +103,9 @@ func runTrafficListUpdate(query string, in domain.TrafficListInput) error {
 		return emitErr("traffic_list", "update", err)
 	}
 	svc, ctx := domain.NewTrafficListService(rt.Client), context.Background()
-	code := RunPreparedMutation(rt, "traffic_list", "update", func() (plan.PreparedMutation, error) {
-		p, item, err := svc.Update(ctx, query, in)
-		if err != nil {
-			return plan.PreparedMutation{}, err
-		}
-		return plan.Targeted(p, item.ID, p.Changes, plan.HighImpact, true)
-	}, func(target plan.Target) (any, error) {
-		p, _, err := svc.Update(ctx, target.ID(), in)
-		return p.Changes, err
-	}, func(target plan.Target) (any, error) { return svc.ApplyUpdate(ctx, target.ID(), in) })
-	return emittedExit(code)
+	return runTargetedMutation(rt, "traffic_list", "update", query, plan.HighImpact, true,
+		func(query string) (plan.Plan, domain.TrafficList, error) { return svc.Update(ctx, query, in) },
+		func(target plan.Target) (any, error) { return svc.ApplyUpdate(ctx, target.ID(), in) })
 }
 
 func runTrafficListDelete(query string) error {
@@ -122,15 +114,7 @@ func runTrafficListDelete(query string) error {
 		return emitErr("traffic_list", "delete", err)
 	}
 	svc, ctx := domain.NewTrafficListService(rt.Client), context.Background()
-	code := RunPreparedMutation(rt, "traffic_list", "delete", func() (plan.PreparedMutation, error) {
-		p, item, err := svc.Delete(ctx, query)
-		if err != nil {
-			return plan.PreparedMutation{}, err
-		}
-		return plan.Targeted(p, item.ID, p.Changes, plan.Destructive, true)
-	}, func(target plan.Target) (any, error) {
-		p, _, err := svc.Delete(ctx, target.ID())
-		return p.Changes, err
-	}, func(target plan.Target) (any, error) { return svc.ApplyDelete(ctx, target.ID()) })
-	return emittedExit(code)
+	return runTargetedMutation(rt, "traffic_list", "delete", query, plan.Destructive, true,
+		func(query string) (plan.Plan, domain.TrafficList, error) { return svc.Delete(ctx, query) },
+		func(target plan.Target) (any, error) { return svc.ApplyDelete(ctx, target.ID()) })
 }

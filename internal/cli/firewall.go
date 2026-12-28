@@ -400,19 +400,11 @@ func runFirewallZoneUpdate(query string, in domain.FirewallZoneInput) error {
 		return emitErr("firewall", "zone update", err)
 	}
 	svc, ctx := domain.NewFirewallService(rt.Client), context.Background()
-	code := RunPreparedMutation(rt, "firewall", "zone update", func() (plan.PreparedMutation, error) {
-		p, item, err := svc.UpdateZone(ctx, query, in)
-		if err != nil {
-			return plan.PreparedMutation{}, err
-		}
-		return plan.Targeted(p, item.ID, p.Changes, firewallZoneMutationRisk["update"], true)
-	}, func(target plan.Target) (any, error) {
-		p, _, err := svc.UpdateZone(ctx, target.ID(), in)
-		return p.Changes, err
-	}, func(target plan.Target) (any, error) {
-		return svc.ApplyUpdateZonePrepared(ctx, target, target.ID(), in)
-	})
-	return emittedExit(code)
+	return runTargetedMutation(rt, "firewall", "zone update", query, firewallZoneMutationRisk["update"], true,
+		func(query string) (plan.Plan, domain.FirewallZone, error) { return svc.UpdateZone(ctx, query, in) },
+		func(target plan.Target) (any, error) {
+			return svc.ApplyUpdateZonePrepared(ctx, target, target.ID(), in)
+		})
 }
 
 func runFirewallZoneDelete(query string) error {
@@ -421,19 +413,9 @@ func runFirewallZoneDelete(query string) error {
 		return emitErr("firewall", "zone delete", err)
 	}
 	svc, ctx := domain.NewFirewallService(rt.Client), context.Background()
-	code := RunPreparedMutation(rt, "firewall", "zone delete", func() (plan.PreparedMutation, error) {
-		p, item, err := svc.DeleteZone(ctx, query)
-		if err != nil {
-			return plan.PreparedMutation{}, err
-		}
-		return plan.Targeted(p, item.ID, p.Changes, firewallZoneMutationRisk["delete"], true)
-	}, func(target plan.Target) (any, error) {
-		p, _, err := svc.DeleteZone(ctx, target.ID())
-		return p.Changes, err
-	}, func(target plan.Target) (any, error) {
-		return svc.ApplyDeleteZonePrepared(ctx, target, target.ID())
-	})
-	return emittedExit(code)
+	return runTargetedMutation(rt, "firewall", "zone delete", query, firewallZoneMutationRisk["delete"], true,
+		func(query string) (plan.Plan, domain.FirewallZone, error) { return svc.DeleteZone(ctx, query) },
+		func(target plan.Target) (any, error) { return svc.ApplyDeleteZonePrepared(ctx, target, target.ID()) })
 }
 
 func runFirewallCreate(in domain.FirewallInput) error {
@@ -490,23 +472,10 @@ func runFirewallUpdate(query string, in domain.FirewallInput) error {
 	if err != nil {
 		return emitErr("firewall", "update", err)
 	}
-	svc := domain.NewFirewallService(rt.Client)
-	ctx := context.Background()
-	code := RunPreparedMutation(rt, "firewall", "update",
-		func() (plan.PreparedMutation, error) {
-			p, item, err := svc.Update(ctx, query, in)
-			if err != nil {
-				return plan.PreparedMutation{}, err
-			}
-			return plan.Targeted(p, item.ID, p.Changes, firewallMutationRisk["update"], true)
-		},
-		func(target plan.Target) (any, error) {
-			p, _, err := svc.Update(ctx, target.ID(), in)
-			return p.Changes, err
-		},
-		func(target plan.Target) (any, error) { return svc.ApplyUpdatePrepared(ctx, target, target.ID(), in) },
-	)
-	return emittedExit(code)
+	svc, ctx := domain.NewFirewallService(rt.Client), context.Background()
+	return runTargetedMutation(rt, "firewall", "update", query, firewallMutationRisk["update"], true,
+		func(query string) (plan.Plan, domain.FirewallRule, error) { return svc.Update(ctx, query, in) },
+		func(target plan.Target) (any, error) { return svc.ApplyUpdatePrepared(ctx, target, target.ID(), in) })
 }
 
 func runFirewallDelete(query string) error {
@@ -514,23 +483,10 @@ func runFirewallDelete(query string) error {
 	if err != nil {
 		return emitErr("firewall", "delete", err)
 	}
-	svc := domain.NewFirewallService(rt.Client)
-	ctx := context.Background()
-	code := RunPreparedMutation(rt, "firewall", "delete",
-		func() (plan.PreparedMutation, error) {
-			p, item, err := svc.Delete(ctx, query)
-			if err != nil {
-				return plan.PreparedMutation{}, err
-			}
-			return plan.Targeted(p, item.ID, p.Changes, firewallMutationRisk["delete"], true)
-		},
-		func(target plan.Target) (any, error) {
-			p, _, err := svc.Delete(ctx, target.ID())
-			return p.Changes, err
-		},
-		func(target plan.Target) (any, error) { return svc.ApplyDeletePrepared(ctx, target, target.ID()) },
-	)
-	return emittedExit(code)
+	svc, ctx := domain.NewFirewallService(rt.Client), context.Background()
+	return runTargetedMutation(rt, "firewall", "delete", query, firewallMutationRisk["delete"], true,
+		func(query string) (plan.Plan, domain.FirewallRule, error) { return svc.Delete(ctx, query) },
+		func(target plan.Target) (any, error) { return svc.ApplyDeletePrepared(ctx, target, target.ID()) })
 }
 
 func runFirewallMove(in domain.FirewallMove) error {

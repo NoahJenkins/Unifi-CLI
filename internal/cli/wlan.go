@@ -323,26 +323,11 @@ func runWlanUpdate(id string, in domain.WlanInput) error {
 	if err != nil {
 		return emitErr("wlan", "update", err)
 	}
-	svc := domain.NewWlanService(rt.Client)
-	ctx := context.Background()
-	code := RunPreparedMutation(rt, "wlan", "update",
-		func() (plan.PreparedMutation, error) {
-			p, w, err := svc.Update(ctx, id, in)
-			if err != nil {
-				return plan.PreparedMutation{}, err
-			}
-			risk, experimental := task7MutationPolicy("wlan", "update")
-			return plan.Targeted(p, w.ID, p.Changes, risk, experimental)
-		},
-		func(target plan.Target) (any, error) {
-			p, _, err := svc.Update(ctx, target.ID(), in)
-			return p.Changes, err
-		},
-		func(target plan.Target) (any, error) {
-			return svc.ApplyUpdatePrepared(ctx, target, target.ID(), in)
-		},
-	)
-	return emittedExit(code)
+	svc, ctx := domain.NewWlanService(rt.Client), context.Background()
+	risk, experimental := task7MutationPolicy("wlan", "update")
+	return runTargetedMutation(rt, "wlan", "update", id, risk, experimental,
+		func(query string) (plan.Plan, domain.Wlan, error) { return svc.Update(ctx, query, in) },
+		func(target plan.Target) (any, error) { return svc.ApplyUpdatePrepared(ctx, target, target.ID(), in) })
 }
 
 func runWlanDelete(id string) error {
@@ -350,26 +335,11 @@ func runWlanDelete(id string) error {
 	if err != nil {
 		return emitErr("wlan", "delete", err)
 	}
-	svc := domain.NewWlanService(rt.Client)
-	ctx := context.Background()
-	code := RunPreparedMutation(rt, "wlan", "delete",
-		func() (plan.PreparedMutation, error) {
-			p, w, err := svc.Delete(ctx, id)
-			if err != nil {
-				return plan.PreparedMutation{}, err
-			}
-			risk, experimental := task7MutationPolicy("wlan", "delete")
-			return plan.Targeted(p, w.ID, p.Changes, risk, experimental)
-		},
-		func(target plan.Target) (any, error) {
-			p, _, err := svc.Delete(ctx, target.ID())
-			return p.Changes, err
-		},
-		func(target plan.Target) (any, error) {
-			return svc.ApplyDeletePrepared(ctx, target, target.ID())
-		},
-	)
-	return emittedExit(code)
+	svc, ctx := domain.NewWlanService(rt.Client), context.Background()
+	risk, experimental := task7MutationPolicy("wlan", "delete")
+	return runTargetedMutation(rt, "wlan", "delete", id, risk, experimental,
+		func(query string) (plan.Plan, domain.Wlan, error) { return svc.Delete(ctx, query) },
+		func(target plan.Target) (any, error) { return svc.ApplyDeletePrepared(ctx, target, target.ID()) })
 }
 
 func runWlanEnable(id string) error {
@@ -377,26 +347,11 @@ func runWlanEnable(id string) error {
 	if err != nil {
 		return emitErr("wlan", "enable", err)
 	}
-	svc := domain.NewWlanService(rt.Client)
-	ctx := context.Background()
-	code := RunPreparedMutation(rt, "wlan", "enable",
-		func() (plan.PreparedMutation, error) {
-			p, w, err := svc.Enable(ctx, id)
-			if err != nil {
-				return plan.PreparedMutation{}, err
-			}
-			risk, experimental := task7MutationPolicy("wlan", "enable")
-			return plan.Targeted(p, w.ID, p.Changes, risk, experimental)
-		},
-		func(target plan.Target) (any, error) {
-			p, _, err := svc.Enable(ctx, target.ID())
-			return p.Changes, err
-		},
-		func(target plan.Target) (any, error) {
-			return svc.ApplyEnablePrepared(ctx, target, target.ID())
-		},
-	)
-	return emittedExit(code)
+	svc, ctx := domain.NewWlanService(rt.Client), context.Background()
+	risk, experimental := task7MutationPolicy("wlan", "enable")
+	return runTargetedMutation(rt, "wlan", "enable", id, risk, experimental,
+		func(query string) (plan.Plan, domain.Wlan, error) { return svc.Enable(ctx, query) },
+		func(target plan.Target) (any, error) { return svc.ApplyEnablePrepared(ctx, target, target.ID()) })
 }
 
 func runWlanDisable(id string) error {
@@ -404,24 +359,9 @@ func runWlanDisable(id string) error {
 	if err != nil {
 		return emitErr("wlan", "disable", err)
 	}
-	svc := domain.NewWlanService(rt.Client)
-	ctx := context.Background()
-	code := RunPreparedMutation(rt, "wlan", "disable",
-		func() (plan.PreparedMutation, error) {
-			p, w, err := svc.Disable(ctx, id)
-			if err != nil {
-				return plan.PreparedMutation{}, err
-			}
-			risk, experimental := task7MutationPolicy("wlan", "disable")
-			return plan.Targeted(p, w.ID, p.Changes, risk, experimental)
-		},
-		func(target plan.Target) (any, error) {
-			p, _, err := svc.Disable(ctx, target.ID())
-			return p.Changes, err
-		},
-		func(target plan.Target) (any, error) {
-			return svc.ApplyDisablePrepared(ctx, target, target.ID())
-		},
-	)
-	return emittedExit(code)
+	svc, ctx := domain.NewWlanService(rt.Client), context.Background()
+	risk, experimental := task7MutationPolicy("wlan", "disable")
+	return runTargetedMutation(rt, "wlan", "disable", id, risk, experimental,
+		func(query string) (plan.Plan, domain.Wlan, error) { return svc.Disable(ctx, query) },
+		func(target plan.Target) (any, error) { return svc.ApplyDisablePrepared(ctx, target, target.ID()) })
 }

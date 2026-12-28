@@ -307,26 +307,11 @@ func runNetworkUpdate(id string, in domain.NetworkInput) error {
 	if err != nil {
 		return emitErr("network", "update", err)
 	}
-	svc := domain.NewNetworkService(rt.Client)
-	ctx := context.Background()
-	code := RunPreparedMutation(rt, "network", "update",
-		func() (plan.PreparedMutation, error) {
-			p, n, err := svc.Update(ctx, id, in)
-			if err != nil {
-				return plan.PreparedMutation{}, err
-			}
-			risk, experimental := task7MutationPolicy("network", "update")
-			return plan.Targeted(p, n.ID, p.Changes, risk, experimental)
-		},
-		func(target plan.Target) (any, error) {
-			p, _, err := svc.Update(ctx, target.ID(), in)
-			return p.Changes, err
-		},
-		func(target plan.Target) (any, error) {
-			return svc.ApplyUpdatePrepared(ctx, target, target.ID(), in)
-		},
-	)
-	return emittedExit(code)
+	svc, ctx := domain.NewNetworkService(rt.Client), context.Background()
+	risk, experimental := task7MutationPolicy("network", "update")
+	return runTargetedMutation(rt, "network", "update", id, risk, experimental,
+		func(query string) (plan.Plan, domain.Network, error) { return svc.Update(ctx, query, in) },
+		func(target plan.Target) (any, error) { return svc.ApplyUpdatePrepared(ctx, target, target.ID(), in) })
 }
 
 func runNetworkDelete(id string) error {
@@ -334,25 +319,9 @@ func runNetworkDelete(id string) error {
 	if err != nil {
 		return emitErr("network", "delete", err)
 	}
-	svc := domain.NewNetworkService(rt.Client)
-	ctx := context.Background()
-
-	code := RunPreparedMutation(rt, "network", "delete",
-		func() (plan.PreparedMutation, error) {
-			p, n, err := svc.Delete(ctx, id)
-			if err != nil {
-				return plan.PreparedMutation{}, err
-			}
-			risk, experimental := task7MutationPolicy("network", "delete")
-			return plan.Targeted(p, n.ID, p.Changes, risk, experimental)
-		},
-		func(target plan.Target) (any, error) {
-			p, _, err := svc.Delete(ctx, target.ID())
-			return p.Changes, err
-		},
-		func(target plan.Target) (any, error) {
-			return svc.ApplyDeletePrepared(ctx, target, target.ID())
-		},
-	)
-	return emittedExit(code)
+	svc, ctx := domain.NewNetworkService(rt.Client), context.Background()
+	risk, experimental := task7MutationPolicy("network", "delete")
+	return runTargetedMutation(rt, "network", "delete", id, risk, experimental,
+		func(query string) (plan.Plan, domain.Network, error) { return svc.Delete(ctx, query) },
+		func(target plan.Target) (any, error) { return svc.ApplyDeletePrepared(ctx, target, target.ID()) })
 }

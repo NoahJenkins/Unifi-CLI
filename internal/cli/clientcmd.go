@@ -233,19 +233,8 @@ func runClientMutation(action, id string) error {
 		}
 	}
 
-	code := RunPreparedMutation(rt, "client", action,
-		func() (plan.PreparedMutation, error) {
-			p, c, err := build(id)
-			if err != nil {
-				return plan.PreparedMutation{}, err
-			}
-			risk, experimental := task7MutationPolicy("client", action)
-			return plan.Targeted(p, c.ID, p.Changes, risk, experimental)
-		},
-		func(target plan.Target) (any, error) {
-			p, _, err := build(target.ID())
-			return p.Changes, err
-		},
+	risk, experimental := task7MutationPolicy("client", action)
+	return runTargetedMutation(rt, "client", action, id, risk, experimental, build,
 		func(target plan.Target) (any, error) {
 			switch action {
 			case "reconnect":
@@ -257,9 +246,7 @@ func runClientMutation(action, id string) error {
 			default:
 				return nil, fmt.Errorf("unknown action %s", action)
 			}
-		},
-	)
-	return emittedExit(code)
+		})
 }
 
 func runClientFixedIPMutation(action, id, fixedIP, network string) error {

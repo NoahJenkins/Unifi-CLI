@@ -292,25 +292,10 @@ func runDNSUpdate(id string, in domain.DNSInput) error {
 	if err != nil {
 		return emitErr("dns", "update", err)
 	}
-	svc := domain.NewDNSService(rt.Client)
-	ctx := context.Background()
-	code := RunPreparedMutation(rt, "dns", "update",
-		func() (plan.PreparedMutation, error) {
-			p, n, err := svc.Update(ctx, id, in)
-			if err != nil {
-				return plan.PreparedMutation{}, err
-			}
-			return plan.Targeted(p, n.ID, p.Changes, plan.Routine, false)
-		},
-		func(target plan.Target) (any, error) {
-			p, _, err := svc.Update(ctx, target.ID(), in)
-			return p.Changes, err
-		},
-		func(target plan.Target) (any, error) {
-			return svc.ApplyUpdatePrepared(ctx, target, target.ID(), in)
-		},
-	)
-	return emittedExit(code)
+	svc, ctx := domain.NewDNSService(rt.Client), context.Background()
+	return runTargetedMutation(rt, "dns", "update", id, plan.Routine, false,
+		func(query string) (plan.Plan, domain.DNSRecord, error) { return svc.Update(ctx, query, in) },
+		func(target plan.Target) (any, error) { return svc.ApplyUpdatePrepared(ctx, target, target.ID(), in) })
 }
 
 func dnsDisplayValue(record domain.DNSRecord) string {
@@ -335,25 +320,10 @@ func runDNSDelete(id string) error {
 	if err != nil {
 		return emitErr("dns", "delete", err)
 	}
-	svc := domain.NewDNSService(rt.Client)
-	ctx := context.Background()
-	code := RunPreparedMutation(rt, "dns", "delete",
-		func() (plan.PreparedMutation, error) {
-			p, n, err := svc.Delete(ctx, id)
-			if err != nil {
-				return plan.PreparedMutation{}, err
-			}
-			return plan.Targeted(p, n.ID, p.Changes, plan.Destructive, false)
-		},
-		func(target plan.Target) (any, error) {
-			p, _, err := svc.Delete(ctx, target.ID())
-			return p.Changes, err
-		},
-		func(target plan.Target) (any, error) {
-			return svc.ApplyDeletePrepared(ctx, target, target.ID())
-		},
-	)
-	return emittedExit(code)
+	svc, ctx := domain.NewDNSService(rt.Client), context.Background()
+	return runTargetedMutation(rt, "dns", "delete", id, plan.Destructive, false,
+		func(query string) (plan.Plan, domain.DNSRecord, error) { return svc.Delete(ctx, query) },
+		func(target plan.Target) (any, error) { return svc.ApplyDeletePrepared(ctx, target, target.ID()) })
 }
 
 func runDNSResolversList() error {
