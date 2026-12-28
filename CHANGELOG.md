@@ -6,6 +6,36 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Usage errors, such as an unknown command or flag, a wrong argument count, or
+  a missing required flag, now print one line on stderr or, with `--json`, a
+  schema-v1 failure envelope. They use `validation_failed` and exit with status
+  2. Earlier they printed nothing and exited with status 1.
+- Network update and delete plans now include `isolation_enabled`,
+  `internet_access_enabled`, and `cellular_backup_enabled` in `before` and
+  `after`.
+- After `unifi login --file-fallback`, the saved fallback key is used until a
+  later login saves to the native credential store. If the fallback file cannot
+  be read, the CLI reports an error and does not use the native key.
+- `firewall create` and `firewall update` reject an explicitly empty
+  `--action`, `--ip-version`, or `--protocol`.
+
+### Fixed
+
+- `network update --management` keeps the isolation, internet-access, and
+  cellular-backup settings that the target mode supports. It also applies
+  `--vlan`, which it ignored earlier.
+- `firewall create` and `firewall update` treat `--action`, `--ip-version`, and
+  `--protocol` values the same in any letter case.
+
+### Security
+
+- Redaction of official HTTP 400 messages covers more spellings of credentials,
+  IPv6 addresses, and quoted values.
+- Release verification requires each release file to be the regular file at
+  `dist/<name>`.
+
 ## [1.1.0] - 2026-10-30
 
 Promotes the unchanged `v1.1.0-rc.1` source. See
