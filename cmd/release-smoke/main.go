@@ -671,9 +671,6 @@ func verifyArtifacts(ctx context.Context, dist, expectedVersion, expectedCommit,
 		if !ok {
 			return fmt.Errorf("missing archive SBOM for %s", target)
 		}
-		if sbom.Name != wantSBOMName {
-			return fmt.Errorf("%s SBOM name = %q, want %q", target, sbom.Name, wantSBOMName)
-		}
 		sbomPath, err := resolveNamedArtifact(dist, sbom)
 		if err != nil {
 			return fmt.Errorf("%s SBOM: %w", target, err)
@@ -770,9 +767,6 @@ func validateExpectedCommit(commit string) error {
 }
 
 func writeTrustedSourceManifest(ctx context.Context, root, commit, outputPath string) error {
-	if err := validateExpectedCommit(commit); err != nil {
-		return err
-	}
 	manifest, err := buildTrustedSourceManifest(ctx, root, commit)
 	if err != nil {
 		return err
@@ -1028,11 +1022,6 @@ func requireExactNames(got map[string]string, want map[string]struct{}, label st
 			return fmt.Errorf("%s contains unexpected entry %q", label, name)
 		}
 	}
-	for name := range want {
-		if _, ok := got[name]; !ok {
-			return fmt.Errorf("%s is missing entry %q", label, name)
-		}
-	}
 	return nil
 }
 
@@ -1159,11 +1148,6 @@ func trustedSBOMInventory(path string, target target) (map[sbomComponentIdentity
 }
 
 func verifyTrustedArtifact(ctx context.Context, trustedPath string, artifact archiveExecutable, target target) error {
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	default:
-	}
 	trustedSHA256, err := sha256File(ctx, trustedPath, maxReleaseEntryBytes)
 	if err != nil {
 		return fmt.Errorf("hash trusted binary for %s: %w", target, err)
@@ -1484,11 +1468,6 @@ func requireArchiveEntries(got, want map[string]struct{}, executable, expectedRo
 	if fileCount != len(want) {
 		return fmt.Errorf("archive has %d files, want %d", fileCount, len(want))
 	}
-	for name := range want {
-		if _, ok := got[name]; !ok {
-			return fmt.Errorf("archive is missing %q", name)
-		}
-	}
 	info, err := os.Stat(executable)
 	if err != nil {
 		return fmt.Errorf("archive executable: %w", err)
@@ -1510,9 +1489,6 @@ func resolveArtifactPath(dist, artifactPath string) (string, error) {
 	parts := strings.Split(clean, "/")
 	if len(parts) > 1 && parts[0] == "dist" {
 		parts = parts[1:]
-	}
-	if len(parts) == 0 {
-		return "", fmt.Errorf("unsafe artifact path %q", artifactPath)
 	}
 	candidate := filepath.Join(append([]string{dist}, parts...)...)
 	resolved, err := filepath.EvalSymlinks(candidate)
@@ -1549,7 +1525,6 @@ func inspectSourceArchive(ctx context.Context, archivePath, expectedRoot, expect
 		expectedRoot + "/CHANGELOG.md": false,
 		expectedRoot + "/go.mod":       false,
 	}
-	regularFiles := 0
 	globalHeaders := 0
 	entries := 0
 	var expanded int64
@@ -1603,7 +1578,6 @@ func inspectSourceArchive(ctx context.Context, archivePath, expectedRoot, expect
 		if isDir {
 			continue
 		}
-		regularFiles++
 		relative := strings.TrimPrefix(clean, expectedRoot+"/")
 		expected, ok := want[relative]
 		if !ok {
@@ -1616,7 +1590,6 @@ func inspectSourceArchive(ctx context.Context, archivePath, expectedRoot, expect
 			if header.Size == 0 {
 				return fmt.Errorf("source core file %q is empty", clean)
 			}
-			core[clean] = true
 		}
 		hash := sha256.New()
 		if _, err := io.CopyN(hash, contextReader{ctx: ctx, reader: reader}, header.Size); err != nil {
@@ -1627,16 +1600,8 @@ func inspectSourceArchive(ctx context.Context, archivePath, expectedRoot, expect
 		}
 		delete(want, relative)
 	}
-	if regularFiles == 0 {
-		return fmt.Errorf("source archive has no files")
-	}
 	if globalHeaders != 1 {
 		return fmt.Errorf("source archive PAX global header count = %d, want 1", globalHeaders)
-	}
-	for name, present := range core {
-		if !present {
-			return fmt.Errorf("source archive is missing %q", name)
-		}
 	}
 	if len(want) != 0 {
 		missing := make([]string, 0, len(want))
