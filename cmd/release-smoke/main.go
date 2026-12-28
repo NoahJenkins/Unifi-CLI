@@ -14,6 +14,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"hash"
 	"io"
 	"io/fs"
 	"os"
@@ -174,31 +175,14 @@ func main() {
 	}
 }
 
-type bundlePolicy struct {
-	allowed  map[string]struct{}
-	required []string
-}
-
 func extractBundle(bundlePath, destination, kind string) (err error) {
-	policies := map[string]bundlePolicy{
-		"trusted": {
-			allowed:  map[string]struct{}{"unifi-trusted": {}, "unifi-source-manifest.json": {}},
-			required: []string{"unifi-trusted", "unifi-source-manifest.json"},
-		},
-		"generated": {
-			allowed:  map[string]struct{}{"dist": {}},
-			required: []string{"dist"},
-		},
-		"verified": {
-			allowed:  map[string]struct{}{"dist": {}, ".release-verification": {}},
-			required: []string{"dist", ".release-verification"},
-		},
-		"publication": {
-			allowed:  map[string]struct{}{"dist": {}},
-			required: []string{"dist"},
-		},
-	}
-	policy, ok := policies[kind]
+	// Each kind must hold exactly these top-level names.
+	roots, ok := map[string][]string{
+		"trusted":     {"unifi-trusted", "unifi-source-manifest.json"},
+		"generated":   {"dist"},
+		"verified":    {"dist", ".release-verification"},
+		"publication": {"dist"},
+	}[kind]
 	if !ok {
 		return fmt.Errorf("unknown bundle kind %q", kind)
 	}
@@ -258,7 +242,7 @@ func extractBundle(bundlePath, destination, kind string) (err error) {
 		}
 		seen[name] = struct{}{}
 		root, _, _ := strings.Cut(name, "/")
-		if _, allowed := policy.allowed[root]; !allowed {
+		if !slices.Contains(roots, root) {
 			return fmt.Errorf("entry %q is outside the %s bundle namespace", name, kind)
 		}
 		seenRoots[root] = struct{}{}
@@ -294,7 +278,7 @@ func extractBundle(bundlePath, destination, kind string) (err error) {
 			return fmt.Errorf("unsupported bundle entry type %d for %q", header.Typeflag, name)
 		}
 	}
-	for _, required := range policy.required {
+	for _, required := range roots {
 		if _, ok := seenRoots[required]; !ok {
 			return fmt.Errorf("%s bundle is missing required namespace %q", kind, required)
 		}
@@ -1065,7 +1049,7 @@ func verifyChecksum(ctx context.Context, path, want string) error {
 	if want == "" {
 		return fmt.Errorf("checksum entry missing for %s", filepath.Base(path))
 	}
-	got, err := sha256File(ctx, path, maxReleaseArchiveBytes)
+	got, err := hashFile(ctx, sha256.New(), path, maxReleaseArchiveBytes)
 	if err != nil {
 		return err
 	}
@@ -1133,7 +1117,7 @@ func trustedSBOMInventory(path string, target target) (map[sbomComponentIdentity
 }
 
 func verifyTrustedArtifact(ctx context.Context, trustedPath string, artifact archiveExecutable, target target) error {
-	trustedSHA256, err := sha256File(ctx, trustedPath, maxReleaseEntryBytes)
+	trustedSHA256, err := hashFile(ctx, sha256.New(), trustedPath, maxReleaseEntryBytes)
 	if err != nil {
 		return fmt.Errorf("hash trusted binary for %s: %w", target, err)
 	}
@@ -1164,12 +1148,12 @@ func inspectReleaseArchive(ctx context.Context, archivePath string, target targe
 		cleanup()
 		return archiveExecutable{}, func() {}, err
 	}
-	digest, err := sha256File(ctx, destination, maxReleaseEntryBytes)
+	digest, err := hashFile(ctx, sha256.New(), destination, maxReleaseEntryBytes)
 	if err != nil {
 		cleanup()
 		return archiveExecutable{}, func() {}, err
 	}
-	digestSHA1, err := sha1File(ctx, destination, maxReleaseEntryBytes)
+	digestSHA1, err := hashFile(ctx, sha1.New(), destination, maxReleaseEntryBytes)
 	if err != nil {
 		cleanup()
 		return archiveExecutable{}, func() {}, err
@@ -1204,14 +1188,15 @@ func inspectZipArchiveTrusted(ctx context.Context, archivePath string, target ta
 	seenNames := make(map[string]struct{})
 	var expanded int64
 	for _, entry := range archive.File {
-		if err := contextErr(ctx); err != nil {
+		if err := ctx.Err(); err != nil {
 			return err
 		}
 		if entry.UncompressedSize64 > uint64(maxReleaseEntryBytes) || entry.UncompressedSize64 > uint64(maxReleaseExpandedBytes-expanded) {
 			return fmt.Errorf("archive entry %q exceeds expanded byte limit", entry.Name)
 		}
 		expanded += int64(entry.UncompressedSize64)
-		clean, isDir, err := validateArchiveEntry(entry.Name, expectedRoot, entry.FileInfo().IsDir())
+		isDir := entry.FileInfo().IsDir()
+		clean, err := validateArchiveEntry(entry.Name, expectedRoot, isDir)
 		if err != nil {
 			return err
 		}
@@ -1277,7 +1262,7 @@ func inspectTarArchiveTrusted(ctx context.Context, archivePath string, target ta
 	entries := 0
 	var expanded int64
 	for {
-		if err := contextErr(ctx); err != nil {
+		if err := ctx.Err(); err != nil {
 			return err
 		}
 		header, err := reader.Next()
@@ -1302,7 +1287,7 @@ func inspectTarArchiveTrusted(ctx context.Context, archivePath string, target ta
 		if header.Mode&0o7000 != 0 {
 			return fmt.Errorf("archive entry %q has forbidden special mode bits", header.Name)
 		}
-		clean, isDir, err := validateArchiveEntry(header.Name, expectedRoot, isDir)
+		clean, err := validateArchiveEntry(header.Name, expectedRoot, isDir)
 		if err != nil {
 			return err
 		}
@@ -1411,22 +1396,26 @@ func expectedArchiveMode(name, root string, target target) fs.FileMode {
 	return 0o644
 }
 
-func validateArchiveEntry(name, expectedRoot string, directory bool) (string, bool, error) {
-	if name == "" || strings.Contains(name, "\\") || archivepath.IsAbs(name) {
-		return "", false, fmt.Errorf("unsafe archive entry %q", name)
+func validateArchiveEntry(name, expectedRoot string, directory bool) (string, error) {
+	clean, err := cleanEntryPath("archive", name, expectedRoot)
+	if err == nil && directory && clean != expectedRoot {
+		return "", fmt.Errorf("unexpected archive directory %q", name)
 	}
+	return clean, err
+}
+
+// cleanEntryPath accepts only a plain relative path at or below expectedRoot.
+func cleanEntryPath(kind, name, expectedRoot string) (string, error) {
 	trimmed := strings.TrimSuffix(name, "/")
 	clean := archivepath.Clean(trimmed)
-	if clean != trimmed || clean == "." || clean == ".." || strings.HasPrefix(clean, "../") {
-		return "", false, fmt.Errorf("unsafe archive entry %q", name)
+	if name == "" || strings.Contains(name, "\\") || archivepath.IsAbs(name) ||
+		clean != trimmed || clean == "." || clean == ".." || strings.HasPrefix(clean, "../") {
+		return "", fmt.Errorf("unsafe %s entry %q", kind, name)
 	}
 	if clean != expectedRoot && !strings.HasPrefix(clean, expectedRoot+"/") {
-		return "", false, fmt.Errorf("archive entry %q is outside root %q", name, expectedRoot)
+		return "", fmt.Errorf("%s entry %q is outside root %q", kind, name, expectedRoot)
 	}
-	if directory && clean != expectedRoot {
-		return "", false, fmt.Errorf("unexpected archive directory %q", name)
-	}
-	return clean, directory, nil
+	return clean, nil
 }
 
 func recordArchiveEntry(name string, directory bool, paths, basenames map[string]struct{}) error {
@@ -1514,7 +1503,7 @@ func inspectSourceArchive(ctx context.Context, archivePath, expectedRoot, expect
 	entries := 0
 	var expanded int64
 	for {
-		if err := contextErr(ctx); err != nil {
+		if err := ctx.Err(); err != nil {
 			return err
 		}
 		header, err := reader.Next()
@@ -1552,7 +1541,7 @@ func inspectSourceArchive(ctx context.Context, archivePath, expectedRoot, expect
 		if header.Mode&0o7000 != 0 {
 			return fmt.Errorf("source entry %q has forbidden special mode bits", header.Name)
 		}
-		clean, _, err := validateSourceEntry(header.Name, expectedRoot, isDir)
+		clean, err := cleanEntryPath("source", header.Name, expectedRoot)
 		if err != nil {
 			return err
 		}
@@ -1612,19 +1601,10 @@ type contextReader struct {
 }
 
 func (r contextReader) Read(p []byte) (int, error) {
-	if err := contextErr(r.ctx); err != nil {
+	if err := r.ctx.Err(); err != nil {
 		return 0, err
 	}
 	return r.reader.Read(p)
-}
-
-func contextErr(ctx context.Context) error {
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	default:
-		return nil
-	}
 }
 
 func openReleaseFile(path string, maxBytes int64) (*os.File, int64, error) {
@@ -1646,21 +1626,6 @@ func openReleaseFile(path string, maxBytes int64) (*os.File, int64, error) {
 		return nil, 0, fmt.Errorf("%s exceeds %d bytes", path, maxBytes)
 	}
 	return file, info.Size(), nil
-}
-
-func validateSourceEntry(name, expectedRoot string, directory bool) (string, bool, error) {
-	if name == "" || strings.Contains(name, "\\") || archivepath.IsAbs(name) {
-		return "", false, fmt.Errorf("unsafe source entry %q", name)
-	}
-	trimmed := strings.TrimSuffix(name, "/")
-	clean := archivepath.Clean(trimmed)
-	if clean != trimmed || clean == "." || clean == ".." || strings.HasPrefix(clean, "../") {
-		return "", false, fmt.Errorf("unsafe source entry %q", name)
-	}
-	if clean != expectedRoot && !strings.HasPrefix(clean, expectedRoot+"/") {
-		return "", false, fmt.Errorf("source entry %q is outside root %q", name, expectedRoot)
-	}
-	return clean, directory, nil
 }
 
 func inspectCycloneDXSBOM(sbomPath, archiveName, expectedVersion string, executable archiveExecutable, expectedInventory map[sbomComponentIdentity]struct{}) error {
@@ -1792,30 +1757,16 @@ func matchesSyftExecutablePath(name, relativePath string) bool {
 	return strings.HasPrefix(tempDir, "syft-archive-contents-") && len(tempDir) > len("syft-archive-contents-")
 }
 
-func sha256File(ctx context.Context, path string, maxBytes int64) (string, error) {
+func hashFile(ctx context.Context, digest hash.Hash, path string, maxBytes int64) (string, error) {
 	file, _, err := openReleaseFile(path, maxBytes)
 	if err != nil {
 		return "", err
 	}
 	defer file.Close()
-	hash := sha256.New()
-	if _, err := io.Copy(hash, contextReader{ctx: ctx, reader: file}); err != nil {
+	if _, err := io.Copy(digest, contextReader{ctx: ctx, reader: file}); err != nil {
 		return "", err
 	}
-	return hex.EncodeToString(hash.Sum(nil)), nil
-}
-
-func sha1File(ctx context.Context, path string, maxBytes int64) (string, error) {
-	file, _, err := openReleaseFile(path, maxBytes)
-	if err != nil {
-		return "", err
-	}
-	defer file.Close()
-	hash := sha1.New()
-	if _, err := io.Copy(hash, contextReader{ctx: ctx, reader: file}); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(hash.Sum(nil)), nil
+	return hex.EncodeToString(digest.Sum(nil)), nil
 }
 
 func inspectGoReleaserMetadata(path, expectedVersion, expectedCommit string) error {

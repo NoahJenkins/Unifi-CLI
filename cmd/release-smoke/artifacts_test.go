@@ -150,9 +150,9 @@ func TestSHA256FileRejectsOversizedInput(t *testing.T) {
 	if err := os.WriteFile(path, []byte("123456789"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	_, err := sha256File(context.Background(), path, 8)
+	_, err := hashFile(context.Background(), sha256.New(), path, 8)
 	if err == nil || !strings.Contains(err.Error(), "exceeds") {
-		t.Fatalf("sha256File error = %v, want size-limit failure", err)
+		t.Fatalf("hashFile error = %v, want size-limit failure", err)
 	}
 }
 
@@ -1078,7 +1078,7 @@ func TestMain(m *testing.M) {
 	code := m.Run()
 	// A test that writes through a link would silently change every other test.
 	for path, want := range releaseFixtureBase.digests {
-		if got, err := sha256File(context.Background(), path, maxReleaseEntryBytes); err != nil || got != want {
+		if got, err := hashFile(context.Background(), sha256.New(), path, maxReleaseEntryBytes); err != nil || got != want {
 			fmt.Fprintf(os.Stderr, "shared release fixture %s was modified (%v); call detachFixtureFile before writing\n", path, err)
 			code = 1
 		}
