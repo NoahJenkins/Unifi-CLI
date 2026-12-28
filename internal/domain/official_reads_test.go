@@ -828,7 +828,7 @@ func TestOfficialReadIDsTranslateToExactLegacyMutationTargets(t *testing.T) {
 	if item, err := domain.NewWlanService(api).ApplyUpdate(ctx, wlanRead.ID, domain.WlanInput{Name: "Renamed"}); err != nil || item.ID != officialMainWifiID {
 		t.Fatalf("WLAN apply target: item=%+v err=%v", item, err)
 	}
-	if p, item, err := domain.NewPortService(api).Update(ctx, portRead.DeviceID, 1, domain.PortInput{Name: "Uplink"}); err != nil || item.DeviceID != "legacy-switch" || p.Changes[0].ID != "legacy-switch/1" {
+	if p, item, _, err := domain.NewPortService(api).PrepareUpdate(ctx, portRead.DeviceID, 1, domain.PortInput{Name: "Uplink"}); err != nil || item.DeviceID != "legacy-switch" || p.Changes[0].ID != "legacy-switch/1" {
 		t.Fatalf("port mutation target: item=%+v plan=%+v err=%v", item, p, err)
 	}
 	if item, err := domain.NewPortService(api).ApplyUpdate(ctx, portRead.DeviceID, 1, domain.PortInput{Name: "Uplink"}); err != nil || item.DeviceID != "legacy-switch" {
@@ -913,7 +913,7 @@ func TestOfficialMutationIdentityTranslationRejectsAmbiguousAndMissingLegacyMatc
 			},
 			missing: []map[string]any{{"_id": "other", "name": "Other", "mac": "00:00:00:00:00:03", "state": 1}},
 			mutate: func(api *officialReadAPI) error {
-				_, _, err := domain.NewPortService(api).Update(ctx, officialSwitchID, 1, domain.PortInput{Name: "Uplink"})
+				_, _, _, err := domain.NewPortService(api).PrepareUpdate(ctx, officialSwitchID, 1, domain.PortInput{Name: "Uplink"})
 				return err
 			},
 		},

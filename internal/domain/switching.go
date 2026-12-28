@@ -218,20 +218,20 @@ func (s *RadiusService) GetProfile(ctx context.Context, query string) (RadiusPro
 func normalizeLAG(value map[string]any) LAG {
 	metadata, _ := value["metadata"].(map[string]any)
 	return LAG{
-		ID: valueString(value, "id"), Type: valueString(value, "type"),
-		SwitchStackID: valueString(value, "switchStackId"), MCLAGDomainID: valueString(value, "mcLagDomainId"),
-		Members: switchingMembers(value["members"]), Origin: valueString(metadata, "origin"),
+		ID: strField(value, "id"), Type: strField(value, "type"),
+		SwitchStackID: strField(value, "switchStackId"), MCLAGDomainID: strField(value, "mcLagDomainId"),
+		Members: switchingMembers(value["members"]), Origin: strField(metadata, "origin"),
 	}
 }
 
 func normalizeMCLAGDomain(value map[string]any) MCLAGDomain {
 	metadata, _ := value["metadata"].(map[string]any)
-	return MCLAGDomain{ID: valueString(value, "id"), Name: valueString(value, "name"), Peers: mcLAGPeers(value["peers"]), LAGIDs: nestedIDs(value["lags"]), Origin: valueString(metadata, "origin")}
+	return MCLAGDomain{ID: strField(value, "id"), Name: strField(value, "name"), Peers: mcLAGPeers(value["peers"]), LAGIDs: nestedStringFields(value["lags"], "id"), Origin: strField(metadata, "origin")}
 }
 
 func normalizeSwitchStack(value map[string]any) SwitchStack {
 	metadata, _ := value["metadata"].(map[string]any)
-	return SwitchStack{ID: valueString(value, "id"), Name: valueString(value, "name"), DeviceIDs: nestedStringFields(value["members"], "deviceId"), LAGIDs: nestedIDs(value["lags"]), Origin: valueString(metadata, "origin")}
+	return SwitchStack{ID: strField(value, "id"), Name: strField(value, "name"), DeviceIDs: nestedStringFields(value["members"], "deviceId"), LAGIDs: nestedStringFields(value["lags"], "id"), Origin: strField(metadata, "origin")}
 }
 
 func switchingMembers(value any) []SwitchingMember {
@@ -239,7 +239,7 @@ func switchingMembers(value any) []SwitchingMember {
 	items := make([]SwitchingMember, 0, len(raw))
 	for _, entry := range raw {
 		member, _ := entry.(map[string]any)
-		items = append(items, SwitchingMember{DeviceID: valueString(member, "deviceId"), PortIdxs: integerSlice(member["portIdxs"])})
+		items = append(items, SwitchingMember{DeviceID: strField(member, "deviceId"), PortIdxs: integerSlice(member["portIdxs"])})
 	}
 	return items
 }
@@ -249,19 +249,17 @@ func mcLAGPeers(value any) []MCLAGPeer {
 	items := make([]MCLAGPeer, 0, len(raw))
 	for _, entry := range raw {
 		peer, _ := entry.(map[string]any)
-		items = append(items, MCLAGPeer{DeviceID: valueString(peer, "deviceId"), LinkPortIdxs: integerSlice(peer["linkPortIdxs"]), Role: valueString(peer, "role")})
+		items = append(items, MCLAGPeer{DeviceID: strField(peer, "deviceId"), LinkPortIdxs: integerSlice(peer["linkPortIdxs"]), Role: strField(peer, "role")})
 	}
 	return items
 }
-
-func nestedIDs(value any) []string { return nestedStringFields(value, "id") }
 
 func nestedStringFields(value any, field string) []string {
 	raw, _ := value.([]any)
 	items := make([]string, 0, len(raw))
 	for _, entry := range raw {
 		item, _ := entry.(map[string]any)
-		if result := valueString(item, field); result != "" {
+		if result := strField(item, field); result != "" {
 			items = append(items, result)
 		}
 	}
@@ -281,8 +279,6 @@ func integerSlice(value any) []int {
 	}
 	return items
 }
-
-func valueString(value map[string]any, key string) string { return strField(value, key) }
 
 func sortNamedMCLAG(items []MCLAGDomain) {
 	sort.SliceStable(items, func(i, j int) bool {

@@ -130,11 +130,7 @@ func doctorError(rt *Runtime, result *DoctorResult, err error) error {
 		return emittedExit(rt.Emit("doctor", "doctor", nil, nil, err))
 	}
 	if rt.JSON {
-		site := rt.Site
-		if site == "" {
-			site = rt.Cfg.Site
-		}
-		envelope := render.Fail("doctor", "doctor", site, err)
+		envelope := render.Fail("doctor", "doctor", rt.Site, err)
 		envelope.Data = *result
 		_ = render.WriteJSON(rt.Out, envelope)
 	} else {

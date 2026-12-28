@@ -96,10 +96,6 @@ func (s *ClientFixedIPService) Get(ctx context.Context, query string) (ClientFix
 	return reservationFromUser(user), nil
 }
 
-func (s *ClientFixedIPService) Set(ctx context.Context, query, fixedIP string) (plan.Plan, ClientFixedIPSnapshot, error) {
-	return s.prepare(ctx, query, fixedIP, "", true)
-}
-
 // SetOnNetwork plans a reservation on an explicitly selected legacy network.
 // The selector is required when the user record has no stored network ID and
 // must match the stored network when one exists.
@@ -292,10 +288,6 @@ func reservationFromUser(user clientFixedIPUser) ClientFixedIPReservation {
 		ClientID: user.ID, MAC: user.MAC, Name: user.Name, NetworkID: user.NetworkID,
 		FixedIPEnabled: user.FixedIPEnabled, FixedIP: fixedIP,
 	}
-}
-
-func (s *ClientFixedIPService) ApplySetPrepared(ctx context.Context, target plan.Target, id, fixedIP string) (ClientFixedIPReservation, error) {
-	return s.ApplySetOnNetworkPrepared(ctx, target, id, fixedIP, "")
 }
 
 func (s *ClientFixedIPService) ApplySetOnNetworkPrepared(ctx context.Context, target plan.Target, id, fixedIP, network string) (ClientFixedIPReservation, error) {

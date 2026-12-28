@@ -173,7 +173,7 @@ func (c *Client) Site() string {
 }
 
 func (c *Client) SitePath(parts ...string) string {
-	p := "/proxy/network/api/s/" + escapeLegacySegment(c.cfg.Site)
+	p := "/proxy/network/api/s/" + escapePathSegment(c.cfg.Site)
 	for i, part := range parts {
 		part = strings.Trim(part, "/")
 		if part == "" {
@@ -185,16 +185,9 @@ func (c *Client) SitePath(parts ...string) string {
 			}
 			continue
 		}
-		p += "/" + escapeLegacySegment(part)
+		p += "/" + escapePathSegment(part)
 	}
 	return p
-}
-
-func escapeLegacySegment(value string) string {
-	if value == "." || value == ".." {
-		return strings.Repeat("%2E", len(value))
-	}
-	return url.PathEscape(value)
 }
 
 func isLegacyStaticRoute(part string) bool {
@@ -217,9 +210,8 @@ func (c *Client) Do(ctx context.Context, method, path string, in, out any) error
 // unwrapping behavior. Official Network API callers need the complete response
 // envelope so they can validate pagination metadata.
 func (c *Client) DoOfficial(ctx context.Context, method, path string, in, out any) error {
-	return c.doWithAuth(ctx, func(apiKey string) error {
-		return c.doOfficialJSON(ctx, apiKey, method, path, in, out)
-	})
+	_, err := c.DoOfficialSized(ctx, method, path, in, out)
+	return err
 }
 
 // DoOfficialSized performs an official API request and returns the number of
@@ -262,11 +254,6 @@ func (c *Client) doWithAuth(ctx context.Context, request func(string) error) err
 
 func (c *Client) doJSON(ctx context.Context, apiKey, method, path string, in, out any) error {
 	_, err := c.doJSONWithDecoder(ctx, apiKey, method, path, in, out, DecodeData, "", false)
-	return err
-}
-
-func (c *Client) doOfficialJSON(ctx context.Context, apiKey, method, path string, in, out any) error {
-	_, err := c.doJSONWithDecoder(ctx, apiKey, method, path, in, out, json.Unmarshal, "official API ", true)
 	return err
 }
 
@@ -315,12 +302,10 @@ func (c *Client) doJSONWithDecoder(
 	if err := mapStatus(resp.StatusCode, respBody, officialErrors); err != nil {
 		return 0, err
 	}
-	if !officialErrors {
-		// Some legacy controllers answer 200 with meta.rc "error". Commands that
-		// decode nothing would otherwise report success.
-		if err := legacyMetaError(resp.StatusCode, respBody); err != nil {
-			return 0, err
-		}
+	// Some legacy controllers answer 200 with meta.rc "error". Commands that
+	// decode nothing would otherwise report success.
+	if !officialErrors && legacyMetaRejected(respBody) {
+		return 0, legacyValidationError(resp.StatusCode, respBody)
 	}
 	if out == nil || len(respBody) == 0 {
 		return len(respBody), nil
@@ -387,15 +372,6 @@ type legacyEnvelope struct {
 func legacyMetaRejected(body []byte) bool {
 	var envelope legacyEnvelope
 	return json.Unmarshal(body, &envelope) == nil && envelope.Meta != nil && envelope.Meta.RC == "error"
-}
-
-// legacyMetaError returns a validation error when a successful legacy response
-// carries meta.rc "error", and nil otherwise.
-func legacyMetaError(code int, body []byte) error {
-	if !legacyMetaRejected(body) {
-		return nil
-	}
-	return legacyValidationError(code, body)
 }
 
 func legacyValidationError(code int, body []byte) error {

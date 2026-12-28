@@ -250,13 +250,6 @@ func fetchOfficialSiteDetails(ctx context.Context, api any, overviews []map[stri
 						})
 						return
 					}
-					if strField(detail, "id") != job.id {
-						errOnce.Do(func() {
-							firstErr = apperr.New(apperr.Internal, "official resource detail ID does not match requested resource")
-							cancel()
-						})
-						return
-					}
 					budgetMu.Lock()
 					if responseBytes < 0 || aggregateBytes > officialDetailByteLimit-responseBytes {
 						budgetMu.Unlock()
@@ -289,9 +282,6 @@ sendJobs:
 		return nil, firstErr
 	}
 	if err := operationCtx.Err(); err != nil {
-		return nil, err
-	}
-	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	return results, nil
@@ -337,25 +327,13 @@ func deepCloneValue(value any) any {
 	}
 }
 
+// resolveLegacyMutationTarget maps an official UUID to the one legacy object
+// with the same identity. Callers first handle exact legacy IDs and queries
+// that are not UUIDs.
 func resolveLegacyMutationTarget[T resolve.Identifiable](legacy, official []T, query, resource string, sameIdentity func(T, T) bool) (T, error) {
 	var zero T
-	if item, ok := findExactID(legacy, query); ok {
-		return item, nil
-	}
-	if !looksLikeUUID(query) {
-		return resolve.One(legacy, query)
-	}
-
-	var officialTarget T
-	foundOfficial := false
-	for _, item := range official {
-		if item.GetID() == query {
-			officialTarget = item
-			foundOfficial = true
-			break
-		}
-	}
-	if !foundOfficial {
+	officialTarget, ok := findExactID(official, query)
+	if !ok {
 		return resolve.One(legacy, query)
 	}
 

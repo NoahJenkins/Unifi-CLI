@@ -64,10 +64,10 @@ func TestPortInputValidation(t *testing.T) {
 	if _, err := svc.Get(ctx, "Switch-Core", 0); !apperr.Is(err, apperr.ValidationFailed) {
 		t.Fatalf("port index 0 error = %v", err)
 	}
-	if _, _, err := svc.Update(ctx, "Switch-Core", 12, domain.PortInput{}); !apperr.Is(err, apperr.ValidationFailed) {
+	if _, _, _, err := svc.PrepareUpdate(ctx, "Switch-Core", 12, domain.PortInput{}); !apperr.Is(err, apperr.ValidationFailed) {
 		t.Fatalf("zero-field port update error = %v", err)
 	}
-	if _, _, err := svc.Update(ctx, "Switch-Core", 12, domain.PortInput{POE: "laser", SetPOE: true}); !apperr.Is(err, apperr.ValidationFailed) {
+	if _, _, _, err := svc.PrepareUpdate(ctx, "Switch-Core", 12, domain.PortInput{POE: "laser", SetPOE: true}); !apperr.Is(err, apperr.ValidationFailed) {
 		t.Fatalf("unsupported PoE error = %v", err)
 	}
 }
@@ -105,7 +105,7 @@ func TestNullableUpdateFieldsUseExplicitClearSemantics(t *testing.T) {
 	}
 
 	portSvc := domain.NewPortService(&fakePortAPI{devices: devicesWithPorts()})
-	portPlan, _, err := portSvc.Update(ctx, "Switch-Core", 12, domain.PortInput{ClearName: true})
+	portPlan, _, _, err := portSvc.PrepareUpdate(ctx, "Switch-Core", 12, domain.PortInput{ClearName: true})
 	if err != nil {
 		t.Fatal(err)
 	}

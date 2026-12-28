@@ -30,14 +30,9 @@ type Client struct {
 	networkID string
 }
 
-func (c Client) GetID() string  { return c.ID }
-func (c Client) GetMAC() string { return c.MAC }
-func (c Client) GetName() string {
-	if c.Name != "" {
-		return c.Name
-	}
-	return c.Hostname
-}
+func (c Client) GetID() string   { return c.ID }
+func (c Client) GetMAC() string  { return c.MAC }
+func (c Client) GetName() string { return c.Name }
 
 type ClientService struct {
 	api ClientAPI

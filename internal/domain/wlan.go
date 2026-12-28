@@ -265,9 +265,6 @@ func (s *WlanService) resolveOfficialDocument(ctx context.Context, query string)
 	if err != nil {
 		return wlanDocument{}, err
 	}
-	if strField(wire, "id") != selected.ID {
-		return wlanDocument{}, apperr.New(apperr.Conflict, "official WLAN detail returned an ambiguous ID")
-	}
 	return wlanDocument{normalized: NormalizeWlan(wire), wire: deepCloneMap(wire)}, nil
 }
 

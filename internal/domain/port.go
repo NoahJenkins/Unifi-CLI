@@ -146,11 +146,6 @@ func (s *PortService) Get(ctx context.Context, deviceQuery string, portIdx int) 
 	)
 }
 
-func (s *PortService) Update(ctx context.Context, deviceQuery string, portIdx int, in PortInput) (plan.Plan, Port, error) {
-	p, cur, _, err := s.PrepareUpdate(ctx, deviceQuery, portIdx, in)
-	return p, cur, err
-}
-
 // PrepareUpdate captures both the user-visible change and the complete
 // authoritative override document that a full legacy PUT would replace.
 func (s *PortService) PrepareUpdate(ctx context.Context, deviceQuery string, portIdx int, in PortInput) (plan.Plan, Port, any, error) {
@@ -354,14 +349,7 @@ func (s *PortService) loadRestPortOverrides(ctx context.Context, devID string) (
 	if !present || rawOverrides == nil {
 		return nil, apperr.New(apperr.Conflict, "port override detail is missing the complete override document")
 	}
-	overrides, err := strictPortOverrides(rawOverrides)
-	if err != nil {
-		return nil, err
-	}
-	if overrides == nil {
-		return nil, nil
-	}
-	return overrides, nil
+	return strictPortOverrides(rawOverrides)
 }
 
 // ExtractPortsFromDevice builds Port DTOs from port_table, with port_overrides merged on top.
@@ -369,7 +357,7 @@ func ExtractPortsFromDevice(dev map[string]any) []Port {
 	devID := strField(dev, "_id", "id")
 	devName := strField(dev, "name", "display_name")
 	table := sliceOfMaps(dev["port_table"])
-	overrides := indexOverrides(portOverridesFromDevice(dev))
+	overrides := indexOverrides(sliceOfMaps(dev["port_overrides"]))
 
 	out := make([]Port, 0, len(table))
 	for _, row := range table {
@@ -443,12 +431,7 @@ func ExtractOfficialPortsFromDevice(dev map[string]any) []Port {
 
 // MergePortOverrides merges patch into existing overrides by port_idx (replace fields, append if new).
 func MergePortOverrides(existing []map[string]any, patch map[string]any) []map[string]any {
-	idx, ok := asInt(patch["port_idx"])
-	if !ok {
-		out := make([]map[string]any, len(existing))
-		copy(out, existing)
-		return append(out, cloneMap(patch))
-	}
+	idx, _ := asInt(patch["port_idx"])
 	out := make([]map[string]any, 0, len(existing)+1)
 	replaced := false
 	for _, e := range existing {
@@ -472,10 +455,6 @@ func MergePortOverrides(existing []map[string]any, patch map[string]any) []map[s
 		out = append(out, m)
 	}
 	return out
-}
-
-func portOverridesFromDevice(dev map[string]any) []map[string]any {
-	return sliceOfMaps(dev["port_overrides"])
 }
 
 func indexOverrides(ovs []map[string]any) map[int]map[string]any {
@@ -619,9 +598,6 @@ func sliceOfMaps(v any) []map[string]any {
 }
 
 func strictPortOverrides(value any) ([]map[string]any, error) {
-	if value == nil {
-		return nil, nil
-	}
 	var raw []any
 	switch typed := value.(type) {
 	case []any:

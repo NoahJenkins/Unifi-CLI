@@ -9,11 +9,7 @@ import (
 // correctNamedProtocolEnums is the sole reviewed correction to the pinned
 // published contracts. Call only after verifying the original file digest.
 // Results must be labeled "published schema plus reviewed correction".
-func correctNamedProtocolEnums(profile Profile, doc map[string]any) error {
-	pinned, err := ProfileFor(profile.Version)
-	if err != nil || pinned != profile {
-		return fmt.Errorf("correction profile not pinned")
-	}
+func correctNamedProtocolEnums(doc map[string]any) error {
 	components, _ := doc["components"].(map[string]any)
 	schemas, _ := components["schemas"].(map[string]any)
 	type change struct {

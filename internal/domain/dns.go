@@ -481,49 +481,33 @@ func (s *DNSService) applySetResolvers(ctx context.Context, networkQuery string,
 	return observed, nil
 }
 
-type resolverIdent struct {
-	DNSResolver
-}
-
-func (r resolverIdent) GetID() string   { return r.NetworkID }
-func (r resolverIdent) GetMAC() string  { return "" }
-func (r resolverIdent) GetName() string { return r.NetworkName }
+func (r DNSResolver) GetID() string   { return r.NetworkID }
+func (r DNSResolver) GetMAC() string  { return "" }
+func (r DNSResolver) GetName() string { return r.NetworkName }
 
 func (s *DNSService) getResolver(ctx context.Context, networkQuery string) (DNSResolver, error) {
 	items, err := s.listLegacyResolvers(ctx)
 	if err != nil {
 		return DNSResolver{}, err
 	}
-	idents := make([]resolverIdent, len(items))
-	for i, it := range items {
-		idents[i] = resolverIdent{it}
-	}
-	if hit, ok := findExactID(idents, networkQuery); ok {
-		return hit.DNSResolver, nil
+	if hit, ok := findExactID(items, networkQuery); ok {
+		return hit, nil
 	}
 	if !looksLikeUUID(networkQuery) {
-		hit, err := resolve.One(idents, networkQuery)
-		if err != nil {
-			return DNSResolver{}, err
-		}
-		return hit.DNSResolver, nil
+		return resolve.One(items, networkQuery)
 	}
 
 	raw, err := fetchOfficialSite(s.api, ctx, "networks")
 	if err != nil {
 		return DNSResolver{}, err
 	}
-	officialIdents := make([]resolverIdent, 0, len(raw))
+	official := make([]DNSResolver, 0, len(raw))
 	for _, item := range raw {
-		officialIdents = append(officialIdents, resolverIdent{NormalizeDNSResolver(item)})
+		official = append(official, NormalizeDNSResolver(item))
 	}
-	hit, err := resolveLegacyMutationTarget(idents, officialIdents, networkQuery, "DNS resolver network", func(a, b resolverIdent) bool {
+	return resolveLegacyMutationTarget(items, official, networkQuery, "DNS resolver network", func(a, b DNSResolver) bool {
 		return sameName(a, b)
 	})
-	if err != nil {
-		return DNSResolver{}, err
-	}
-	return hit.DNSResolver, nil
 }
 
 func (s *DNSService) listLegacyResolvers(ctx context.Context) ([]DNSResolver, error) {
