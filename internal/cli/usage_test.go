@@ -3,8 +3,12 @@ package cli
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 )
 
 // executeForTest runs the CLI as main does and returns what it wrote.
@@ -27,7 +31,7 @@ func TestUsageErrorsAreReported(t *testing.T) {
 		resource, action string
 		want             string
 	}{
-		{"unknown command", []string{"bogus"}, "unifi", "usage", `unknown command "bogus"`},
+		{"unknown command", []string{"bogus"}, "unifi", "usage", "unknown command"},
 		{"misspelled command", []string{"devcie"}, "unifi", "usage", "did you mean: device"},
 		{"unknown root flag", []string{"--nosuchflag"}, "unifi", "usage", "unknown flag: --nosuchflag"},
 		{"unknown command flag", []string{"device", "list", "--nosuchflag"}, "device", "list", "unknown flag: --nosuchflag"},
@@ -36,6 +40,9 @@ func TestUsageErrorsAreReported(t *testing.T) {
 		{"missing flag value", []string{"device", "list", "--site"}, "device", "list", "flag needs an argument: --site"},
 		{"exclusive flags", []string{"firewall", "move", "x", "--before", "a", "--after", "b"}, "firewall", "move", "before"},
 		{"nested command", []string{"firewall", "zone", "get"}, "firewall", "zone get", "accepts 1 arg(s), received 0"},
+		{"nested resource", []string{"switching", "lag", "get"}, "switching_lag", "get", "accepts 1 arg(s), received 0"},
+		{"nested resource group", []string{"radius", "profile", "--nosuchflag"}, "radius_profile", "usage", "unknown flag: --nosuchflag"},
+		{"command group", []string{"device", "--nosuchflag"}, "device", "usage", "unknown flag: --nosuchflag"},
 		{"single-word command", []string{"doctor", "extra"}, "doctor", "doctor", "accepts no arguments"},
 		{"command validator", []string{"wlan", "create", "extra"}, "wlan", "create", "does not accept positional arguments"},
 	}
@@ -71,13 +78,15 @@ func TestUsageErrorsAreReported(t *testing.T) {
 func TestUsageErrorsDoNotRepeatStrayValues(t *testing.T) {
 	const value = "synthetic-value"
 	for _, args := range [][]string{
+		{value},
+		{value, "--json"},
 		{"login", value},
 		{"login", "-p" + value},
 		{"login", "--file-fallback=" + value},
 		{"login", "--=" + value},
 	} {
 		stdout, stderr, code := executeForTest(t, args...)
-		if code != 2 || stderr == "" || strings.Contains(stdout+stderr, value) {
+		if code != 2 || stdout+stderr == "" || strings.Contains(stdout+stderr, value) {
 			t.Errorf("%q: code %d, stdout %q, stderr %q", args, code, stdout, stderr)
 		}
 	}
@@ -88,5 +97,48 @@ func TestCommandErrorsAreReportedOnce(t *testing.T) {
 	stdout, stderr, code := executeForTest(t, "--config", t.TempDir()+"/missing.yaml", "device", "list")
 	if code == 0 || stdout != "" || strings.Count(stderr, "\n") != 1 {
 		t.Fatalf("code %d, stdout %q, stderr %q, want one error line", code, stdout, stderr)
+	}
+}
+
+// Every command must use the same envelope names for a usage error as for its
+// own output. A missing configuration file makes each command fail offline.
+func TestUsageErrorNamesMatchCommandOutput(t *testing.T) {
+	for _, name := range []string{"UNIFI_API_KEY", "UNIFI_CONFIG", "UNIFI_PROFILE", "UNIFI_HOST"} {
+		t.Setenv(name, "")
+	}
+	missing := filepath.Join(t.TempDir(), "missing.yaml")
+	checked := 0
+	var visit func(*cobra.Command)
+	visit = func(cmd *cobra.Command) {
+		for _, child := range cmd.Commands() {
+			visit(child)
+		}
+		if cmd.RunE == nil {
+			return
+		}
+		args := strings.Fields(cmd.CommandPath())[1:]
+		for range strings.Count(cmd.Use, "<") {
+			args = append(args, "x")
+		}
+		cmd.Flags().VisitAll(func(flag *pflag.Flag) {
+			if flag.Annotations[cobra.BashCompOneRequiredFlag] != nil {
+				args = append(args, "--"+flag.Name+"=1")
+			}
+		})
+		stdout, stderr, _ := executeForTest(t, append(args, "--json", "--config", missing)...)
+		var envelope struct{ Resource, Action string }
+		if err := json.Unmarshal([]byte(stdout), &envelope); err != nil {
+			t.Errorf("%q: stdout %q, stderr %q: %v", args, stdout, stderr, err)
+			return
+		}
+		resource, action := envelopeNames(cmd)
+		if envelope.Resource != resource || envelope.Action != action {
+			t.Errorf("%q: output uses %q %q, usage errors use %q %q", args, envelope.Resource, envelope.Action, resource, action)
+		}
+		checked++
+	}
+	visit(NewRoot())
+	if checked < 50 {
+		t.Fatalf("checked %d commands, want every command", checked)
 	}
 }

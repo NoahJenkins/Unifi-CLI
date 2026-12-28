@@ -605,8 +605,9 @@ Official HTTP 400 responses use the same schema-v1 error object with code
 sanitized as described in the firewall contract above.
 A command line that cannot run, such as an unknown command or flag, a wrong
 argument count, or a missing required flag, fails with code `validation_failed`
-and exit status 2. When no single command applies, `resource` is `unifi` or the
-command group, and `action` is `usage`.
+and exit status 2. The message never repeats a stray argument. When no single
+command applies, `resource` is `unifi` or the command group, and `action` is
+`usage`.
 Normalized networks can include optional boolean `mdns_forwarding_enabled`;
 it is absent when the controller uses the site default.
 Normalized firewall policies can include optional `source_filter` and

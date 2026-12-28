@@ -53,18 +53,41 @@ func jsonRequested(args []string) bool {
 	return false
 }
 
+// nestedResources lists the command groups whose resource name in the output
+// is not the first word of the command.
+var nestedResources = map[string]string{
+	"firewall traffic-list": "traffic_list",
+	"radius profile":        "radius_profile",
+	"switching lag":         "switching_lag",
+	"switching mc-lag":      "switching_mc_lag",
+	"switching stack":       "switching_stack",
+}
+
 // envelopeNames returns the resource and action that cmd uses in its output.
+// For a command group, which has no output of its own, the action is "usage".
 func envelopeNames(cmd *cobra.Command) (resource, action string) {
 	names := strings.Fields(cmd.CommandPath())
+	if len(names) == 1 {
+		return names[0], "usage"
+	}
+	names = names[1:]
+	resource, names = names[0], names[1:]
+	if len(names) > 0 {
+		if nested, ok := nestedResources[resource+" "+names[0]]; ok {
+			resource, names = nested, names[1:]
+		}
+	}
 	switch {
-	case len(names) > 2:
-		return names[1], strings.Join(names[2:], " ")
-	case len(names) == 2 && names[1] == "version":
-		return "version", "show"
-	case len(names) == 2 && !cmd.HasSubCommands():
-		return names[1], names[1]
+	case cmd.HasSubCommands():
+		return resource, "usage"
+	case len(names) > 0:
+		return resource, strings.Join(names, " ")
+	case resource == "login" || resource == "logout":
+		return "auth", resource
+	case resource == "version":
+		return resource, "show"
 	default:
-		return names[len(names)-1], "usage"
+		return resource, resource
 	}
 }
 
@@ -89,8 +112,11 @@ func usageError(cmd *cobra.Command, err error) *apperr.Error {
 		message = fmt.Sprintf("invalid value for --%s, want %s", invalid.GetFlag().Name, invalid.GetFlag().Value.Type())
 	case errors.As(err, &syntax):
 		message = "bad flag syntax"
-	case cmd.HasParent() && strings.HasPrefix(message, "unknown command "):
-		message = fmt.Sprintf("'%s' accepts no arguments", cmd.CommandPath())
+	case strings.HasPrefix(message, "unknown command "):
+		message = "unknown command"
+		if cmd.HasParent() {
+			message = fmt.Sprintf("'%s' accepts no arguments", cmd.CommandPath())
+		}
 	}
 	return apperr.WithHint(apperr.New(apperr.ValidationFailed, message), hint)
 }
