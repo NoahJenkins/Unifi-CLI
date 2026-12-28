@@ -61,10 +61,10 @@ func newModernFirewallAPI(t *testing.T) *modernFirewallAPI {
 		errByMethodAndPath: make(map[string]error),
 	}
 	for _, zone := range zones {
-		api.details[client.OfficialPath("sites", firewallSiteID, "firewall", "zones", zone["id"].(string))] = cloneFirewallMap(t, zone)
+		api.details[client.OfficialPath("sites", firewallSiteID, "firewall", "zones", zone["id"].(string))] = cloneTestMap(zone)
 	}
 	for _, policy := range policies {
-		api.details[client.OfficialPath("sites", firewallSiteID, "firewall", "policies", policy["id"].(string))] = cloneFirewallMap(t, policy)
+		api.details[client.OfficialPath("sites", firewallSiteID, "firewall", "policies", policy["id"].(string))] = cloneTestMap(policy)
 	}
 	return api
 }
@@ -81,9 +81,9 @@ func (f *modernFirewallAPI) FetchOfficialObjects(_ context.Context, path string)
 	}
 	switch path {
 	case client.OfficialPath("sites", firewallSiteID, "firewall", "zones"):
-		return cloneFirewallMaps(f.zones), nil
+		return cloneTestMaps(f.zones), nil
 	case client.OfficialPath("sites", firewallSiteID, "firewall", "policies"):
-		return cloneFirewallMaps(f.policies), nil
+		return cloneTestMaps(f.policies), nil
 	default:
 		return nil, errors.New("unexpected official collection path: " + path)
 	}
@@ -107,12 +107,12 @@ func (f *modernFirewallAPI) DoOfficial(_ context.Context, method, path string, i
 			}
 			ordering := f.orderingReads[f.orderingReadIndex]
 			f.orderingReadIndex++
-			return decodeFirewallInto(map[string]any{"orderedFirewallPolicyIds": map[string]any{
+			return decodeInto(map[string]any{"orderedFirewallPolicyIds": map[string]any{
 				"beforeSystemDefined": ordering.BeforeSystemDefined,
 				"afterSystemDefined":  ordering.AfterSystemDefined,
 			}}, out)
 		case http.MethodPut:
-			return decodeFirewallInto(in, out)
+			return decodeInto(in, out)
 		}
 	}
 	if method == http.MethodGet {
@@ -120,27 +120,27 @@ func (f *modernFirewallAPI) DoOfficial(_ context.Context, method, path string, i
 		if !ok {
 			return apperr.New(apperr.NotFound, "not found")
 		}
-		return decodeFirewallInto(item, out)
+		return decodeInto(item, out)
 	}
 	policiesPath := client.OfficialPath("sites", firewallSiteID, "firewall", "policies")
 	zonesPath := client.OfficialPath("sites", firewallSiteID, "firewall", "zones")
 	switch {
 	case method == http.MethodPost && parsed.Path == zonesPath:
-		return decodeFirewallInto(f.postResponse, out)
+		return decodeInto(f.postResponse, out)
 	case method == http.MethodPut && strings.HasPrefix(parsed.Path, zonesPath+"/"):
 		if f.putResponse != nil {
-			f.details[parsed.Path] = deepCloneTestFirewallMap(f.putResponse)
+			f.details[parsed.Path] = cloneTestMap(f.putResponse)
 		}
-		return decodeFirewallInto(f.putResponse, out)
+		return decodeInto(f.putResponse, out)
 	case method == http.MethodDelete && strings.HasPrefix(parsed.Path, zonesPath+"/"):
 		if !f.retainDeletedDetail {
 			delete(f.details, parsed.Path)
 		}
 		return nil
 	case method == http.MethodPost && parsed.Path == policiesPath:
-		return decodeFirewallInto(f.postResponse, out)
+		return decodeInto(f.postResponse, out)
 	case method == http.MethodPut && strings.HasPrefix(parsed.Path, policiesPath+"/"):
-		return decodeFirewallInto(f.putResponse, out)
+		return decodeInto(f.putResponse, out)
 	case method == http.MethodDelete && strings.HasPrefix(parsed.Path, policiesPath+"/"):
 		if !f.retainDeletedDetail {
 			delete(f.details, parsed.Path)
@@ -149,13 +149,6 @@ func (f *modernFirewallAPI) DoOfficial(_ context.Context, method, path string, i
 	default:
 		return errors.New("unexpected official request: " + method + " " + path)
 	}
-}
-
-func deepCloneTestFirewallMap(in map[string]any) map[string]any {
-	var out map[string]any
-	data, _ := json.Marshal(in)
-	_ = json.Unmarshal(data, &out)
-	return out
 }
 
 func TestFirewallZoneListAndGetUseOfficialSchemaAndSelectors(t *testing.T) {
@@ -245,8 +238,8 @@ func TestFirewallCreateResolvesZonesAndSendsCompleteOfficialPolicyDocument(t *te
 		"ipProtocolScope": map[string]any{"ipVersion": "IPV4", "protocolFilter": map[string]any{"type": "NAMED_PROTOCOL", "protocol": map[string]any{"name": "TCP"}, "matchOpposite": false}},
 		"loggingEnabled":  false, "metadata": map[string]any{"origin": "USER_DEFINED"},
 	}
-	api.postResponse = cloneFirewallMap(t, created)
-	api.details[client.OfficialPath("sites", firewallSiteID, "firewall", "policies", createdPolicyID)] = cloneFirewallMap(t, created)
+	api.postResponse = cloneTestMap(created)
+	api.details[client.OfficialPath("sites", firewallSiteID, "firewall", "policies", createdPolicyID)] = cloneTestMap(created)
 	in := domain.FirewallInput{
 		Name: "Allow HTTPS", Action: "allow", SourceZone: "Internal", DestinationZone: externalZoneID,
 		IPVersion: "ipv4", Protocol: "tcp",
@@ -282,48 +275,8 @@ func TestFirewallCreateResolvesZonesAndSendsCompleteOfficialPolicyDocument(t *te
 
 func TestFirewallExactCreateSendsOneOfficialIPAddressAndDestinationPort(t *testing.T) {
 	api := newModernFirewallAPI(t)
-	in := domain.FirewallInput{
-		Name: "Allow one TCP service", Action: "allow", AllowReturnTraffic: true, SetAllowReturnTraffic: true,
-		SourceZone: "Internal", DestinationZone: "External", IPVersion: "ipv4", Protocol: "tcp",
-		SourceIP: "192.0.2.10", SetSourceIP: true,
-		DestinationIP: "198.51.100.20", SetDestinationIP: true,
-		DestinationPort: 1514, SetDestinationPort: true,
-	}
-	observed := map[string]any{
-		"id": createdPolicyID, "name": "Allow one TCP service", "enabled": true, "index": float64(120),
-		"action": map[string]any{"type": "ALLOW", "allowReturnTraffic": true},
-		"source": map[string]any{
-			"zoneId": internalZoneID,
-			"trafficFilter": map[string]any{
-				"type": "IP_ADDRESS",
-				"ipAddressFilter": map[string]any{
-					"type": "IP_ADDRESSES", "matchOpposite": false,
-					"items": []any{map[string]any{"type": "IP_ADDRESS", "value": "192.0.2.10"}},
-				},
-			},
-		},
-		"destination": map[string]any{
-			"zoneId": externalZoneID,
-			"trafficFilter": map[string]any{
-				"type": "IP_ADDRESS",
-				"ipAddressFilter": map[string]any{
-					"type": "IP_ADDRESSES", "matchOpposite": false,
-					"items": []any{map[string]any{"type": "IP_ADDRESS", "value": "198.51.100.20"}},
-				},
-				"portFilter": map[string]any{
-					"type": "PORTS", "matchOpposite": false,
-					"items": []any{map[string]any{"type": "PORT_NUMBER", "value": float64(1514)}},
-				},
-			},
-		},
-		"ipProtocolScope": map[string]any{
-			"ipVersion": "IPV4",
-			"protocolFilter": map[string]any{
-				"type": "NAMED_PROTOCOL", "protocol": map[string]any{"name": "TCP"}, "matchOpposite": false,
-			},
-		},
-		"loggingEnabled": false, "metadata": map[string]any{"origin": "USER_DEFINED"},
-	}
+	in := exactFirewallInput()
+	observed := exactFirewallObservedPolicy()
 	api.postResponse = map[string]any{"id": createdPolicyID}
 	api.details[client.OfficialPath("sites", firewallSiteID, "firewall", "policies", createdPolicyID)] = observed
 
@@ -334,24 +287,18 @@ func TestFirewallExactCreateSendsOneOfficialIPAddressAndDestinationPort(t *testi
 	if len(posts) != 1 {
 		t.Fatalf("POST attempts = %d, want 1", len(posts))
 	}
-	wantBody := cloneFirewallMap(t, observed)
+	wantBody := cloneTestMap(observed)
 	delete(wantBody, "id")
 	delete(wantBody, "index")
 	delete(wantBody, "metadata")
-	gotBody := cloneFirewallMap(t, posts[0].body.(map[string]any))
+	gotBody := cloneTestMap(posts[0].body.(map[string]any))
 	if !reflect.DeepEqual(gotBody, wantBody) {
 		t.Fatalf("exact create body = %#v\nwant %#v", posts[0].body, wantBody)
 	}
 }
 
 func TestFirewallExactCreateRejectsUnsupportedOrBroadenedInputWithoutWrite(t *testing.T) {
-	valid := domain.FirewallInput{
-		Name: "Allow one TCP service", Action: "allow", AllowReturnTraffic: true, SetAllowReturnTraffic: true,
-		SourceZone: "Internal", DestinationZone: "External", IPVersion: "ipv4", Protocol: "tcp",
-		SourceIP: "192.0.2.10", SetSourceIP: true,
-		DestinationIP: "198.51.100.20", SetDestinationIP: true,
-		DestinationPort: 1514, SetDestinationPort: true,
-	}
+	valid := exactFirewallInput()
 	tests := []struct {
 		name   string
 		mutate func(*domain.FirewallInput)
@@ -399,13 +346,7 @@ func TestFirewallExactCreateRejectsUnsupportedOrBroadenedInputWithoutWrite(t *te
 }
 
 func TestFirewallExactCreateVerificationFailsClosedForEverySecurityField(t *testing.T) {
-	in := domain.FirewallInput{
-		Name: "Allow one TCP service", Action: "allow", AllowReturnTraffic: true, SetAllowReturnTraffic: true,
-		SourceZone: "Internal", DestinationZone: "External", IPVersion: "ipv4", Protocol: "tcp",
-		SourceIP: "192.0.2.10", SetSourceIP: true,
-		DestinationIP: "198.51.100.20", SetDestinationIP: true,
-		DestinationPort: 1514, SetDestinationPort: true,
-	}
+	in := exactFirewallInput()
 	base := exactFirewallObservedPolicy()
 	tests := []struct {
 		name   string
@@ -482,7 +423,7 @@ func TestFirewallExactCreateVerificationFailsClosedForEverySecurityField(t *test
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			api := newModernFirewallAPI(t)
-			observed := cloneFirewallMap(t, base)
+			observed := cloneTestMap(base)
 			tt.mutate(observed)
 			api.postResponse = map[string]any{"id": createdPolicyID}
 			path := client.OfficialPath("sites", firewallSiteID, "firewall", "policies", createdPolicyID)
@@ -501,13 +442,7 @@ func TestFirewallExactCreateVerificationFailsClosedForEverySecurityField(t *test
 func TestFirewallExactCreateRejectsInvalidReturnedIDBeforeDetailRead(t *testing.T) {
 	api := newModernFirewallAPI(t)
 	api.postResponse = map[string]any{"id": "not-a-policy-uuid"}
-	in := domain.FirewallInput{
-		Name: "Allow one TCP service", Action: "allow", AllowReturnTraffic: true, SetAllowReturnTraffic: true,
-		SourceZone: "Internal", DestinationZone: "External", IPVersion: "ipv4", Protocol: "tcp",
-		SourceIP: "192.0.2.10", SetSourceIP: true,
-		DestinationIP: "198.51.100.20", SetDestinationIP: true,
-		DestinationPort: 1514, SetDestinationPort: true,
-	}
+	in := exactFirewallInput()
 
 	_, err := domain.NewFirewallService(api).ApplyCreate(context.Background(), in)
 	if !apperr.Is(err, apperr.Conflict) || !strings.Contains(strings.ToLower(err.Error()), "valid policy id") {
@@ -525,13 +460,7 @@ func TestFirewallExactCreateWriteFailureIsNeverRetried(t *testing.T) {
 	api := newModernFirewallAPI(t)
 	path := client.OfficialPath("sites", firewallSiteID, "firewall", "policies")
 	api.errByMethodAndPath[http.MethodPost+" "+path] = errors.New("ambiguous controller write failure")
-	in := domain.FirewallInput{
-		Name: "Allow one TCP service", Action: "allow", AllowReturnTraffic: true, SetAllowReturnTraffic: true,
-		SourceZone: "Internal", DestinationZone: "External", IPVersion: "ipv4", Protocol: "tcp",
-		SourceIP: "192.0.2.10", SetSourceIP: true,
-		DestinationIP: "198.51.100.20", SetDestinationIP: true,
-		DestinationPort: 1514, SetDestinationPort: true,
-	}
+	in := exactFirewallInput()
 
 	_, err := domain.NewFirewallService(api).ApplyCreate(context.Background(), in)
 	if err == nil || !strings.Contains(err.Error(), "ambiguous controller write failure") {
@@ -672,6 +601,16 @@ func TestFirewallStableReadsRejectMalformedKnownTrafficFilters(t *testing.T) {
 				t.Fatalf("List error = %v, want malformed official filter failure", err)
 			}
 		})
+	}
+}
+
+func exactFirewallInput() domain.FirewallInput {
+	return domain.FirewallInput{
+		Name: "Allow one TCP service", Action: "allow", AllowReturnTraffic: true, SetAllowReturnTraffic: true,
+		SourceZone: "Internal", DestinationZone: "External", IPVersion: "ipv4", Protocol: "tcp",
+		SourceIP: "192.0.2.10", SetSourceIP: true,
+		DestinationIP: "198.51.100.20", SetDestinationIP: true,
+		DestinationPort: 1514, SetDestinationPort: true,
 	}
 }
 
@@ -831,7 +770,7 @@ func TestFirewallMutationVerificationRejectsMismatchedObservedIdentity(t *testin
 
 	t.Run("update", func(t *testing.T) {
 		api := newModernFirewallAPI(t)
-		observed := cloneFirewallMap(t, api.policies[0])
+		observed := cloneTestMap(api.policies[0])
 		observed["id"] = wrongID
 		observed["name"] = "Allow Secure DNS"
 		api.details[client.OfficialPath("sites", firewallSiteID, "firewall", "policies", allowDNSPolicyID)] = observed
@@ -886,10 +825,10 @@ func TestFirewallCreateRejectsRequiredEnumsAndZoneResolutionFailures(t *testing.
 func TestFirewallUpdatePreservesCompleteOfficialWireDocument(t *testing.T) {
 	ctx := context.Background()
 	api := newModernFirewallAPI(t)
-	updated := cloneFirewallMap(t, api.policies[0])
+	updated := cloneTestMap(api.policies[0])
 	updated["name"] = "Allow Secure DNS"
-	api.putResponse = cloneFirewallMap(t, updated)
-	api.details[client.OfficialPath("sites", firewallSiteID, "firewall", "policies", allowDNSPolicyID)] = cloneFirewallMap(t, updated)
+	api.putResponse = cloneTestMap(updated)
+	api.details[client.OfficialPath("sites", firewallSiteID, "firewall", "policies", allowDNSPolicyID)] = cloneTestMap(updated)
 	in := domain.FirewallInput{Name: "Allow Secure DNS", SetName: true}
 
 	p, before, err := domain.NewFirewallService(api).Update(ctx, allowDNSPolicyID, in)
@@ -910,7 +849,7 @@ func TestFirewallUpdatePreservesCompleteOfficialWireDocument(t *testing.T) {
 	if len(puts) != 1 {
 		t.Fatalf("PUT calls = %+v", puts)
 	}
-	wantBody := cloneFirewallMap(t, api.policies[0])
+	wantBody := cloneTestMap(api.policies[0])
 	delete(wantBody, "id")
 	delete(wantBody, "index")
 	delete(wantBody, "metadata")
@@ -956,7 +895,7 @@ func TestFirewallIPVersionUpdatePreservesUnmodifiedProtocolNumberFilter(t *testi
 		},
 	}
 
-	updated := cloneFirewallMap(t, policy)
+	updated := cloneTestMap(policy)
 	updated["ipProtocolScope"].(map[string]any)["ipVersion"] = "IPV6"
 	api.details[client.OfficialPath("sites", firewallSiteID, "firewall", "policies", allowDNSPolicyID)] = updated
 	got, err := domain.NewFirewallService(api).ApplyUpdate(context.Background(), allowDNSPolicyID, domain.FirewallInput{
@@ -972,7 +911,7 @@ func TestFirewallIPVersionUpdatePreservesUnmodifiedProtocolNumberFilter(t *testi
 	if len(puts) != 1 {
 		t.Fatalf("PUT attempts = %d, want 1", len(puts))
 	}
-	wantBody := cloneFirewallMap(t, policy)
+	wantBody := cloneTestMap(policy)
 	delete(wantBody, "id")
 	delete(wantBody, "index")
 	delete(wantBody, "metadata")
@@ -1310,37 +1249,6 @@ func TestFirewallReorderVerificationMismatchAndWriteFailureDoNotRetry(t *testing
 			t.Fatalf("ordering GET count = %d, want only pre-write read", got)
 		}
 	})
-}
-
-func cloneFirewallMap(t *testing.T, in map[string]any) map[string]any {
-	t.Helper()
-	var out map[string]any
-	b, err := json.Marshal(in)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal(b, &out); err != nil {
-		t.Fatal(err)
-	}
-	return out
-}
-
-func cloneFirewallMaps(in []map[string]any) []map[string]any {
-	var out []map[string]any
-	b, _ := json.Marshal(in)
-	_ = json.Unmarshal(b, &out)
-	return out
-}
-
-func decodeFirewallInto(in, out any) error {
-	if out == nil {
-		return nil
-	}
-	b, err := json.Marshal(in)
-	if err != nil {
-		return err
-	}
-	return json.Unmarshal(b, out)
 }
 
 func firewallCalls(calls []modernFirewallCall, method string) []modernFirewallCall {

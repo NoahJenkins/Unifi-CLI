@@ -27,7 +27,7 @@ func echoNetworkPUT(t *testing.T, api *officialMutationAPI, change func(map[stri
 		if method != http.MethodPut || gotPath != mdnsNetworkPath() {
 			t.Fatalf("mutation = %s %s", method, gotPath)
 		}
-		observed := cloneMutationTestValue(in).(map[string]any)
+		observed := cloneTestValue(in).(map[string]any)
 		observed["id"] = mdnsNetworkID
 		observed["default"] = false
 		observed["metadata"] = map[string]any{"origin": "USER", "configurable": true}
@@ -97,7 +97,7 @@ func TestNetworkMDNSForwardingUpdateChangesOnlyThatField(t *testing.T) {
 			if len(puts) != 1 {
 				t.Fatalf("PUT count = %d, want 1", len(puts))
 			}
-			wantBody := cloneMutationTestValue(doc).(map[string]any)
+			wantBody := cloneTestValue(doc).(map[string]any)
 			for _, responseOnly := range []string{"id", "default", "metadata"} {
 				delete(wantBody, responseOnly)
 			}
