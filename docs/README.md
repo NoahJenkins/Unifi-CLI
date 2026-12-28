@@ -7,8 +7,9 @@ Current user and contributor documentation lives at the repository root:
 - [`CONTRIBUTING.md`](../CONTRIBUTING.md): contribution and verification workflow
 - [`CHANGELOG.md`](../CHANGELOG.md): release-contract history
 - [`compatibility.md`](compatibility.md): controller version and API support status
-- [`releases/v1.1.0.md`](releases/v1.1.0.md): current stable release notes
-- [`releases/v1.1.0-rc.1.md`](releases/v1.1.0-rc.1.md): change and qualification record for the candidate that `v1.1.0` promotes
+- [`releases/v1.2.0.md`](releases/v1.2.0.md): current stable release notes
+- [`releases/v1.2.0-rc.1.md`](releases/v1.2.0-rc.1.md): change and qualification record for the candidate that `v1.2.0` promotes
+- [`releases/v1.1.0.md`](releases/v1.1.0.md): previous stable release notes
 - [`releases/v1.0.0.md`](releases/v1.0.0.md): first stable v1 release contract
 - [`maintainers/release-checklist.md`](maintainers/release-checklist.md): release and post-merge metadata gates
 - [`maintainers/dependabot-recovery.md`](maintainers/dependabot-recovery.md): dependency update workflow

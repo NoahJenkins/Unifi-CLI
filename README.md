@@ -27,7 +27,7 @@ and limits.
 Install the current stable release:
 
 ```bash
-go install github.com/noahjenkins/unifi-cli/cmd/unifi@v1.1.0
+go install github.com/noahjenkins/unifi-cli/cmd/unifi@v1.2.0
 unifi --version
 unifi version --json
 ```
@@ -661,7 +661,7 @@ Windows Credential Manager, and Linux Secret Service.
 
 Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 See [CHANGELOG.md](CHANGELOG.md), [Compatibility](docs/compatibility.md), and
-the [`v1.1.0` release notes](docs/releases/v1.1.0.md).
+the [`v1.2.0` release notes](docs/releases/v1.2.0.md).
 
 ## License
 
