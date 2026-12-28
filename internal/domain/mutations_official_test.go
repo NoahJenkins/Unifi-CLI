@@ -1321,6 +1321,68 @@ func TestOfficialDeviceActionsUseAcceptedSemantics(t *testing.T) {
 	}
 }
 
+func TestOfficialDeviceActionsRejectTargetChangedAfterPlan(t *testing.T) {
+	ctx := context.Background()
+	const id, pendingMAC = "dddddddd-dddd-4ddd-8ddd-dddddddddddd", "00:11:22:33:44:66"
+	tests := []struct {
+		name  string
+		query string
+		plan  func(*domain.DeviceService, string) (plan.Plan, domain.Device, error)
+		apply func(*domain.DeviceService, plan.Target, string) error
+	}{
+		{name: "restart", query: id,
+			plan: func(s *domain.DeviceService, q string) (plan.Plan, domain.Device, error) { return s.Restart(ctx, q) },
+			apply: func(s *domain.DeviceService, target plan.Target, q string) error {
+				_, err := s.ApplyRestartPrepared(ctx, target, q)
+				return err
+			}},
+		{name: "adopt", query: pendingMAC,
+			plan: func(s *domain.DeviceService, q string) (plan.Plan, domain.Device, error) { return s.Adopt(ctx, q) },
+			apply: func(s *domain.DeviceService, target plan.Target, q string) error {
+				_, err := s.ApplyAdoptPrepared(ctx, target, q)
+				return err
+			}},
+		{name: "forget", query: id,
+			plan: func(s *domain.DeviceService, q string) (plan.Plan, domain.Device, error) { return s.Forget(ctx, q) },
+			apply: func(s *domain.DeviceService, target plan.Target, q string) error {
+				_, err := s.ApplyForgetPrepared(ctx, target, q)
+				return err
+			}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			device := map[string]any{"id": id, "macAddress": "00:11:22:33:44:55", "name": "AP", "state": "ONLINE"}
+			pending := officialPendingDevice(pendingMAC, []any{mutationSiteID})
+			pending["name"] = "New AP"
+			api := &officialMutationAPI{
+				collections: map[string][]map[string]any{
+					client.OfficialPath("sites", mutationSiteID, "devices"): {device},
+					client.OfficialPath("pending-devices"):                  {pending},
+				},
+				details: map[string]map[string]any{client.OfficialPath("sites", mutationSiteID, "devices", id): device},
+			}
+			svc := domain.NewDeviceService(api)
+			p, target, err := tt.plan(svc, tt.query)
+			if err != nil {
+				t.Fatal(err)
+			}
+			prepared, err := plan.Targeted(p, target.ID, p.Changes, plan.HighImpact, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			bound, _ := prepared.Target()
+			device["name"], pending["name"] = "Changed", "Changed"
+
+			if err := tt.apply(svc, bound, tt.query); !apperr.Is(err, apperr.Conflict) {
+				t.Fatalf("error = %v, want conflict", err)
+			}
+			if writes := nonGetMutationCalls(api.official); len(writes) != 0 {
+				t.Fatalf("changed target was written: %+v", writes)
+			}
+		})
+	}
+}
+
 func TestOfficialDeviceDetailCannotSubstituteActionTarget(t *testing.T) {
 	deviceA := map[string]any{"id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd", "macAddress": "00:11:22:33:44:55", "name": "AP A", "state": "ONLINE"}
 	deviceB := map[string]any{"id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", "macAddress": "00:11:22:33:44:66", "name": "AP B", "state": "ONLINE"}

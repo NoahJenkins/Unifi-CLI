@@ -58,12 +58,10 @@ func newCommandTestServerWithOptions(t *testing.T, opts commandServerOptions) *h
 		"/proxy/network/api/s/default/rest/device/dev-1":          `[{"_id":"dev-1","name":"Gateway","port_overrides":[]}]`,
 		"/proxy/network/api/s/default/stat/sta":                   `[{"_id":"client-1","mac":"aa:bb:cc:dd:ee:02","hostname":"Laptop","name":"Laptop","ip":"192.0.2.2","essid":"Main","network":"LAN","is_wired":false,"blocked":false,"last_seen":"now"}]`,
 		"/proxy/network/api/s/default/rest/networkconf":           `[{"_id":"network-1","name":"LAN","purpose":"corporate","vlan":10,"ip_subnet":"192.0.2.1/24","dhcpd_enabled":true}]`,
-		"/proxy/network/api/s/default/rest/wlanconf":              `[{"_id":"wlan-1","name":"Main","enabled":true,"security":"wpapsk","networkconf_id":"network-1","wlan_band":"both","is_guest":false}]`,
 		"/proxy/network/api/s/default/stat/health":                `[{"subsystem":"www","status":"ok"}]`,
 		"/proxy/network/api/s/default/cmd/devmgr":                 `[]`,
 		"/proxy/network/api/s/default/cmd/stamgr":                 `[]`,
 		"/proxy/network/api/s/default/rest/networkconf/network-1": `[]`,
-		"/proxy/network/api/s/default/rest/wlanconf/wlan-1":       `[]`,
 	}
 	officialCollections := map[string]string{
 		"/proxy/network/integration/v1/pending-devices": `[{

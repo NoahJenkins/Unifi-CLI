@@ -268,76 +268,6 @@ func devicesWithPorts() []map[string]any {
 	return []map[string]any{ap, sampleSwitchDevice()}
 }
 
-func TestPortServiceList(t *testing.T) {
-	api := &fakePortAPI{devices: devicesWithPorts()}
-	svc := domain.NewPortService(api)
-
-	// all switch ports
-	all, err := svc.List(context.Background(), "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(all) != 2 {
-		t.Fatalf("all ports = %d, want 2 (AP skipped)", len(all))
-	}
-	if api.methodPath() != "GET /proxy/network/api/s/default/stat/device" {
-		t.Fatalf("call = %s", api.methodPath())
-	}
-
-	// filter by device name
-	byDev, err := svc.List(context.Background(), "Switch-Core")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(byDev) != 2 {
-		t.Fatalf("device ports = %d", len(byDev))
-	}
-	if byDev[0].DeviceName != "Switch-Core" {
-		t.Fatalf("device name: %+v", byDev[0])
-	}
-}
-
-func TestPortServiceListReturnsNonNilEmptyInventory(t *testing.T) {
-	api := &fakePortAPI{devices: []map[string]any{}}
-	ports, err := domain.NewPortService(api).List(context.Background(), "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if ports == nil || len(ports) != 0 {
-		t.Fatalf("ports = %#v, want non-nil empty inventory", ports)
-	}
-	encoded, err := json.Marshal(ports)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(encoded) != "[]" {
-		t.Fatalf("JSON = %s, want []", encoded)
-	}
-}
-
-func TestPortServiceGet(t *testing.T) {
-	api := &fakePortAPI{devices: devicesWithPorts()}
-	svc := domain.NewPortService(api)
-
-	p, err := svc.Get(context.Background(), "Switch-Core", 12)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if p.Name != "AP-Uplink" || p.POE != "pasv24" || p.PortIdx != 12 {
-		t.Fatalf("get: %+v", p)
-	}
-
-	_, err = svc.Get(context.Background(), "Switch-Core", 99)
-	if !apperr.Is(err, apperr.NotFound) {
-		t.Fatalf("missing port err = %v", err)
-	}
-
-	_, err = svc.Get(context.Background(), "missing-sw", 1)
-	if !apperr.Is(err, apperr.NotFound) {
-		t.Fatalf("missing device err = %v", err)
-	}
-}
-
 func TestPortServiceUpdatePlanAndApply(t *testing.T) {
 	api := &fakePortAPI{devices: devicesWithPorts()}
 	svc := domain.NewPortService(api)
@@ -661,12 +591,4 @@ func callSummary(calls []portCall) []string {
 		out[i] = c.method + " " + c.path
 	}
 	return out
-}
-
-func (f *fakePortAPI) methodPath() string {
-	if len(f.calls) == 0 {
-		return ""
-	}
-	c := f.calls[len(f.calls)-1]
-	return c.method + " " + c.path
 }

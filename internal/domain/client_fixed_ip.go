@@ -247,12 +247,9 @@ func (s *ClientFixedIPService) resolveUser(ctx context.Context, query string) (c
 		return user, err
 	}
 
-	raw, official, fetchErr := fetchOfficialSite(s.api, ctx, "clients")
+	raw, fetchErr := fetchOfficialSite(s.api, ctx, "clients")
 	if fetchErr != nil {
 		return clientFixedIPUser{}, fetchErr
-	}
-	if !official {
-		return clientFixedIPUser{}, err
 	}
 	officialClients := make([]Client, 0, len(raw))
 	for _, item := range raw {

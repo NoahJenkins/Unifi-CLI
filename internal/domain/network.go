@@ -87,12 +87,9 @@ func NewNetworkService(api NetworkAPI) *NetworkService {
 }
 
 func (s *NetworkService) List(ctx context.Context) ([]Network, error) {
-	raw, out, official, err := s.listOverviews(ctx)
+	raw, out, err := s.listOverviews(ctx)
 	if err != nil {
 		return nil, err
-	}
-	if !official || !supportsOfficialDetails(s.api) {
-		return out, nil
 	}
 	// Subnet, DHCP, and mDNS state exist only on official detail routes.
 	details, err := fetchOfficialSiteDetails(ctx, s.api, raw, "networks")
@@ -106,26 +103,20 @@ func (s *NetworkService) List(ctx context.Context) ([]Network, error) {
 }
 
 // listOverviews reads the network collection without detail requests.
-func (s *NetworkService) listOverviews(ctx context.Context) ([]map[string]any, []Network, bool, error) {
-	raw, official, err := fetchOfficialSite(s.api, ctx, "networks")
+func (s *NetworkService) listOverviews(ctx context.Context) ([]map[string]any, []Network, error) {
+	raw, err := fetchOfficialSite(s.api, ctx, "networks")
 	if err != nil {
-		return nil, nil, false, err
-	}
-	if !official {
-		path := s.api.SitePath(client.PathRestNetwork)
-		if err := s.api.Do(ctx, http.MethodGet, path, nil, &raw); err != nil {
-			return nil, nil, false, err
-		}
+		return nil, nil, err
 	}
 	out := make([]Network, 0, len(raw))
 	for _, m := range raw {
 		out = append(out, NormalizeNetwork(m))
 	}
-	return raw, out, official, nil
+	return raw, out, nil
 }
 
 func (s *NetworkService) Get(ctx context.Context, id string) (Network, error) {
-	_, items, _, err := s.listOverviews(ctx)
+	_, items, err := s.listOverviews(ctx)
 	if err != nil {
 		return Network{}, err
 	}
@@ -133,7 +124,7 @@ func (s *NetworkService) Get(ctx context.Context, id string) (Network, error) {
 	if err != nil {
 		return Network{}, err
 	}
-	if !supportsOfficialDetails(s.api) || !looksLikeUUID(overview.ID) {
+	if !looksLikeUUID(overview.ID) {
 		return overview, nil
 	}
 	detail, err := fetchOfficialSiteDetail(s.api, ctx, overview.ID, "networks")
@@ -166,12 +157,9 @@ func (s *NetworkService) getLegacy(ctx context.Context, id string) (Network, err
 	if !looksLikeUUID(id) {
 		return resolve.One(items, id)
 	}
-	raw, official, err := fetchOfficialSite(s.api, ctx, "networks")
+	raw, err := fetchOfficialSite(s.api, ctx, "networks")
 	if err != nil {
 		return Network{}, err
-	}
-	if !official {
-		return resolve.One(items, id)
 	}
 	officialItems := make([]Network, 0, len(raw))
 	for _, item := range raw {
@@ -184,13 +172,9 @@ func (s *NetworkService) Create(ctx context.Context, in NetworkInput) (plan.Plan
 	if err := validateNetworkCreate(in); err != nil {
 		return plan.Plan{}, err
 	}
-	after := networkInputBody(in)
-	if supportsOfficialDetails(s.api) {
-		var err error
-		after, err = officialNetworkCreateBody(in)
-		if err != nil {
-			return plan.Plan{}, err
-		}
+	after, err := officialNetworkCreateBody(in)
+	if err != nil {
+		return plan.Plan{}, err
 	}
 	_ = ctx
 	p := plan.Create("network", in.Name,
@@ -204,59 +188,20 @@ func (s *NetworkService) ApplyCreate(ctx context.Context, in NetworkInput) (Netw
 	if err := validateNetworkCreate(in); err != nil {
 		return Network{}, err
 	}
-	if supportsOfficialDetails(s.api) {
-		return s.applyOfficialCreate(ctx, in)
-	}
-	path := s.api.SitePath(client.PathRestNetwork)
-	body := networkInputBody(in)
-	var raw []map[string]any
-	if err := s.api.Do(ctx, http.MethodPost, path, body, &raw); err != nil {
-		return Network{}, err
-	}
-	if len(raw) > 0 {
-		return NormalizeNetwork(raw[0]), nil
-	}
-	// Fallback: synthesize from input when controller returns empty data.
-	n := Network{
-		Name:        in.Name,
-		Purpose:     in.Purpose,
-		VLAN:        in.VLAN,
-		Subnet:      in.Subnet,
-		DHCPEnabled: in.DHCPEnabled,
-		DomainName:  in.DomainName,
-		WAN:         in.Purpose == "wan",
-	}
-	return n, nil
+	return s.applyOfficialCreate(ctx, in)
 }
 
 func (s *NetworkService) Update(ctx context.Context, id string, in NetworkInput) (plan.Plan, Network, error) {
 	if err := validateNetworkUpdate(in); err != nil {
 		return plan.Plan{}, Network{}, err
 	}
-	if supportsOfficialDetails(s.api) {
-		doc, body, err := s.prepareOfficialUpdate(ctx, id, in)
-		if err != nil {
-			return plan.Plan{}, Network{}, err
-		}
-		p := plan.Update("network", doc.normalized.ID, doc.normalized.Name,
-			fmt.Sprintf("update network %s", doc.normalized.Name), officialNetworkSnapshot(doc.wire), officialNetworkSnapshot(networkResponseView(body, doc.wire)))
-		return p, doc.normalized, nil
-	}
-	if in.SetMDNSForwardingEnabled {
-		return plan.Plan{}, Network{}, errNetworkMDNSRequiresOfficialAPI()
-	}
-	n, err := s.getLegacy(ctx, id)
+	doc, body, err := s.prepareOfficialUpdate(ctx, id, in)
 	if err != nil {
 		return plan.Plan{}, Network{}, err
 	}
-	before := networkSnapshot(n)
-	after := mergeNetworkAfter(n, in)
-	p := plan.Update("network", n.ID, n.Name,
-		fmt.Sprintf("update network %s", n.Name),
-		before,
-		after,
-	)
-	return p, n, nil
+	p := plan.Update("network", doc.normalized.ID, doc.normalized.Name,
+		fmt.Sprintf("update network %s", doc.normalized.Name), officialNetworkSnapshot(doc.wire), officialNetworkSnapshot(networkResponseView(body, doc.wire)))
+	return p, doc.normalized, nil
 }
 
 func (s *NetworkService) ApplyUpdate(ctx context.Context, id string, in NetworkInput) (Network, error) {
@@ -271,108 +216,25 @@ func (s *NetworkService) applyUpdate(ctx context.Context, id string, in NetworkI
 	if err := validateNetworkUpdate(in); err != nil {
 		return Network{}, err
 	}
-	if supportsOfficialDetails(s.api) {
-		return s.applyOfficialUpdate(ctx, id, in, target)
-	}
-	if in.SetMDNSForwardingEnabled {
-		return Network{}, errNetworkMDNSRequiresOfficialAPI()
-	}
-	n, err := s.getLegacy(ctx, id)
-	if err != nil {
-		return Network{}, err
-	}
-	if target != nil {
-		p := plan.Update("network", n.ID, n.Name,
-			fmt.Sprintf("update network %s", n.Name), networkSnapshot(n), mergeNetworkAfter(n, in))
-		if err := requirePreparedTarget(*target, p.Changes); err != nil {
-			return Network{}, err
-		}
-	}
-	path := s.api.SitePath(client.PathRestNetwork, n.ID)
-	body := networkInputBody(in)
-	if err := s.api.Do(ctx, http.MethodPut, path, body, nil); err != nil {
-		return Network{}, err
-	}
-	if inputSetsNetworkName(in) {
-		n.Name = in.Name
-	}
-	if inputSetsNetworkPurpose(in) {
-		n.Purpose = in.Purpose
-		n.WAN = in.Purpose == "wan"
-	}
-	if inputSetsNetworkSubnet(in) {
-		n.Subnet = in.Subnet
-	}
-	if inputSetsNetworkDomain(in) {
-		n.DomainName = in.DomainName
-	}
-	if in.ClearDomainName {
-		n.DomainName = ""
-	}
-	if in.VLAN != nil {
-		n.VLAN = in.VLAN
-	}
-	if in.SetDHCPEnabled || in.DHCPEnabled {
-		n.DHCPEnabled = in.DHCPEnabled
-	}
-	return n, nil
+	return s.applyOfficialUpdate(ctx, id, in, target)
 }
 
 func (s *NetworkService) Delete(ctx context.Context, id string) (plan.Plan, Network, error) {
-	if supportsOfficialDetails(s.api) {
-		doc, err := s.resolveOfficialDocument(ctx, id)
-		if err != nil {
-			return plan.Plan{}, Network{}, err
-		}
-		p := plan.Delete("network", doc.normalized.ID, doc.normalized.Name,
-			fmt.Sprintf("delete network %s", doc.normalized.Name), networkSnapshot(doc.normalized))
-		return p, doc.normalized, nil
-	}
-	n, err := s.getLegacy(ctx, id)
+	doc, err := s.resolveOfficialDocument(ctx, id)
 	if err != nil {
 		return plan.Plan{}, Network{}, err
 	}
-	p := plan.Delete("network", n.ID, n.Name,
-		fmt.Sprintf("delete network %s", n.Name),
-		networkSnapshot(n),
-	)
-	return p, n, nil
+	p := plan.Delete("network", doc.normalized.ID, doc.normalized.Name,
+		fmt.Sprintf("delete network %s", doc.normalized.Name), networkSnapshot(doc.normalized))
+	return p, doc.normalized, nil
 }
 
 func (s *NetworkService) ApplyDelete(ctx context.Context, id string) (Network, error) {
-	return s.applyDelete(ctx, id, nil)
+	return s.applyOfficialDelete(ctx, id, nil)
 }
 
 func (s *NetworkService) ApplyDeletePrepared(ctx context.Context, target plan.Target, id string) (Network, error) {
-	return s.applyDelete(ctx, id, &target)
-}
-
-func (s *NetworkService) applyDelete(ctx context.Context, id string, target *plan.Target) (Network, error) {
-	if supportsOfficialDetails(s.api) {
-		return s.applyOfficialDelete(ctx, id, target)
-	}
-	n, err := s.getLegacy(ctx, id)
-	if err != nil {
-		return Network{}, err
-	}
-	if target != nil {
-		p := plan.Delete("network", n.ID, n.Name,
-			fmt.Sprintf("delete network %s", n.Name), networkSnapshot(n))
-		if err := requirePreparedTarget(*target, p.Changes); err != nil {
-			return Network{}, err
-		}
-	}
-	path := s.api.SitePath(client.PathRestNetwork, n.ID)
-	if err := s.api.Do(ctx, http.MethodDelete, path, nil, nil); err != nil {
-		return Network{}, err
-	}
-	return n, nil
-}
-
-// NetworkDeleteDestructive reports whether deleting a network requires
-// safe_mode --force. Every network deletion is destructive.
-func NetworkDeleteDestructive(Network) bool {
-	return true
+	return s.applyOfficialDelete(ctx, id, &target)
 }
 
 func NormalizeNetwork(m map[string]any) Network {
@@ -416,12 +278,9 @@ func NormalizeNetwork(m map[string]any) Network {
 }
 
 func (s *NetworkService) resolveOfficialDocument(ctx context.Context, query string) (networkDocument, error) {
-	raw, official, err := fetchOfficialSite(s.api, ctx, "networks")
+	raw, err := fetchOfficialSite(s.api, ctx, "networks")
 	if err != nil {
 		return networkDocument{}, err
-	}
-	if !official {
-		return networkDocument{}, apperr.New(apperr.Internal, "official network transport is unavailable")
 	}
 	items := make([]Network, 0, len(raw))
 	for _, item := range raw {
@@ -997,33 +856,6 @@ func mergeOfficialNetworkDetail(overview, detail Network) Network {
 	return detail
 }
 
-func networkInputBody(in NetworkInput) map[string]any {
-	body := map[string]any{}
-	if inputSetsNetworkName(in) {
-		body["name"] = in.Name
-	}
-	if inputSetsNetworkPurpose(in) {
-		body["purpose"] = in.Purpose
-	}
-	if inputSetsNetworkSubnet(in) {
-		body["ip_subnet"] = in.Subnet
-	}
-	if inputSetsNetworkDomain(in) {
-		body["domain_name"] = in.DomainName
-	}
-	if in.ClearDomainName {
-		body["domain_name"] = ""
-	}
-	if in.SetDHCPEnabled || in.DHCPEnabled {
-		body["dhcpd_enabled"] = in.DHCPEnabled
-	}
-	if in.VLAN != nil {
-		body["vlan"] = *in.VLAN
-		body["vlan_enabled"] = true
-	}
-	return body
-}
-
 func networkSnapshot(n Network) map[string]any {
 	m := map[string]any{
 		"id":           n.ID,
@@ -1075,33 +907,6 @@ func officialNetworkSnapshot(raw map[string]any) map[string]any {
 	return snapshot
 }
 
-func mergeNetworkAfter(n Network, in NetworkInput) map[string]any {
-	after := networkSnapshot(n)
-	if inputSetsNetworkName(in) {
-		after["name"] = in.Name
-	}
-	if inputSetsNetworkPurpose(in) {
-		after["purpose"] = in.Purpose
-		after["wan"] = in.Purpose == "wan"
-	}
-	if inputSetsNetworkSubnet(in) {
-		after["subnet"] = in.Subnet
-	}
-	if inputSetsNetworkDomain(in) {
-		after["domain_name"] = in.DomainName
-	}
-	if in.ClearDomainName {
-		after["domain_name"] = ""
-	}
-	if in.VLAN != nil {
-		after["vlan"] = *in.VLAN
-	}
-	if in.SetDHCPEnabled || in.DHCPEnabled {
-		after["dhcp_enabled"] = in.DHCPEnabled
-	}
-	return after
-}
-
 func validateNetworkCreate(in NetworkInput) error {
 	if err := validateRequired("network name", in.Name); err != nil {
 		return err
@@ -1143,10 +948,6 @@ func validateNetworkFields(in NetworkInput) error {
 		return validateDNSName(in.DomainName)
 	}
 	return nil
-}
-
-func errNetworkMDNSRequiresOfficialAPI() error {
-	return apperr.New(apperr.ValidationFailed, "mDNS forwarding updates require the official network integration API")
 }
 
 func inputSetsNetworkName(in NetworkInput) bool    { return in.SetName || in.Name != "" }

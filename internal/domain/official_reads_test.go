@@ -524,6 +524,36 @@ func TestOfficialPortInventoryRejectsTransportWithoutDetailSupport(t *testing.T)
 	}
 }
 
+func TestReadsFailClosedWithoutOfficialTransport(t *testing.T) {
+	ctx := context.Background()
+	api := &mutateDeviceAPI{devices: fixtureDevices(t)}
+	for name, list := range map[string]func() error{
+		"site":    func() error { _, err := domain.NewSiteService(api).List(ctx); return err },
+		"device":  func() error { _, err := domain.NewDeviceService(api).List(ctx); return err },
+		"client":  func() error { _, err := domain.NewClientService(api).List(ctx); return err },
+		"network": func() error { _, err := domain.NewNetworkService(api).List(ctx); return err },
+		"wlan":    func() error { _, err := domain.NewWlanService(api).List(ctx); return err },
+		"port":    func() error { _, err := domain.NewPortService(api).List(ctx, ""); return err },
+	} {
+		if err := list(); !apperr.Is(err, apperr.Internal) {
+			t.Errorf("%s list error = %v, want internal", name, err)
+		}
+	}
+	if len(api.calls) != 0 {
+		t.Fatalf("stable reads used the legacy API: %+v", api.calls)
+	}
+}
+
+func TestOfficialPortGetReportsMissingPortAndDevice(t *testing.T) {
+	svc := domain.NewPortService(newOfficialReadAPI(t))
+	if _, err := svc.Get(context.Background(), "Core Switch", 99); !apperr.Is(err, apperr.NotFound) || !strings.Contains(err.Error(), "port 99") {
+		t.Fatalf("missing port error = %v", err)
+	}
+	if _, err := svc.Get(context.Background(), "missing-switch", 1); !apperr.Is(err, apperr.NotFound) {
+		t.Fatalf("missing device error = %v", err)
+	}
+}
+
 func TestOfficialReadGetRejectsAmbiguousNames(t *testing.T) {
 	api := newOfficialReadAPI(t)
 	path := client.OfficialPath("sites", officialSiteID, "clients")
@@ -786,7 +816,6 @@ func TestOfficialReadIDsTranslateToExactLegacyMutationTargets(t *testing.T) {
 	api.legacy[api.SitePath(client.PathRestDevice, "legacy-switch")] = []map[string]any{{"_id": "legacy-switch", "port_overrides": []any{}}}
 	api.legacy[api.SitePath(client.PathStatSta)] = []map[string]any{{"_id": "legacy-client", "name": "Laptop", "mac": "11:22:33:44:55:01"}}
 	api.legacy[api.SitePath(client.PathRestNetwork)] = []map[string]any{{"_id": "legacy-network", "name": "LAN", "purpose": "corporate"}}
-	api.legacy[api.SitePath(client.PathRestWlan)] = []map[string]any{{"_id": "legacy-wlan", "name": "Main", "security": "wpapsk"}}
 
 	deviceRead, err := domain.NewDeviceService(api).Get(ctx, "Gateway")
 	if err != nil {

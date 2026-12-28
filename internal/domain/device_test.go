@@ -1,15 +1,11 @@
 package domain_test
 
 import (
-	"context"
-	"encoding/json"
-	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
 	"testing"
 
-	"github.com/noahjenkins/unifi-cli/internal/apperr"
 	"github.com/noahjenkins/unifi-cli/internal/client"
 	"github.com/noahjenkins/unifi-cli/internal/domain"
 )
@@ -108,88 +104,5 @@ func TestNormalizeDeviceStateMapping(t *testing.T) {
 	got := domain.NormalizeDevice(map[string]any{"state": float64(99)}).State
 	if got != "unknown" {
 		t.Fatalf("unknown state = %q", got)
-	}
-}
-
-type fakeDeviceAPI struct {
-	devices []map[string]any
-	path    string
-	method  string
-	err     error
-}
-
-func (f *fakeDeviceAPI) Do(ctx context.Context, method, path string, in, out any) error {
-	f.method = method
-	f.path = path
-	if f.err != nil {
-		return f.err
-	}
-	b, err := json.Marshal(f.devices)
-	if err != nil {
-		return err
-	}
-	return json.Unmarshal(b, out)
-}
-
-func (f *fakeDeviceAPI) SitePath(parts ...string) string {
-	p := "/proxy/network/api/s/default"
-	for _, part := range parts {
-		p += "/" + part
-	}
-	return p
-}
-
-func TestDeviceServiceList(t *testing.T) {
-	api := &fakeDeviceAPI{devices: fixtureDevices(t)}
-	svc := domain.NewDeviceService(api)
-	got, err := svc.List(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if api.method != http.MethodGet {
-		t.Fatalf("method = %q", api.method)
-	}
-	if api.path != "/proxy/network/api/s/default/stat/device" {
-		t.Fatalf("path = %q", api.path)
-	}
-	if len(got) != 3 {
-		t.Fatalf("len = %d", len(got))
-	}
-	if got[0].ID != "gw1" || got[1].Name != "AP-Office" || got[2].Type != "usw" {
-		t.Fatalf("list: %+v", got)
-	}
-}
-
-func TestDeviceServiceGet(t *testing.T) {
-	api := &fakeDeviceAPI{devices: fixtureDevices(t)}
-	svc := domain.NewDeviceService(api)
-
-	byID, err := svc.Get(context.Background(), "ap1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if byID.Name != "AP-Office" {
-		t.Fatalf("by id: %+v", byID)
-	}
-
-	byMAC, err := svc.Get(context.Background(), "AA-BB-CC-DD-EE-02")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if byMAC.ID != "ap1" {
-		t.Fatalf("by mac: %+v", byMAC)
-	}
-
-	byName, err := svc.Get(context.Background(), "Switch-Core")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if byName.ID != "sw1" {
-		t.Fatalf("by name: %+v", byName)
-	}
-
-	_, err = svc.Get(context.Background(), "missing")
-	if !apperr.Is(err, apperr.NotFound) {
-		t.Fatalf("missing err = %v", err)
 	}
 }

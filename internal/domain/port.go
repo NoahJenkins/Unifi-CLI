@@ -82,31 +82,11 @@ func NewPortService(api PortAPI) *PortService {
 func (s *PortService) List(ctx context.Context, deviceQuery string) ([]Port, error) {
 	ctx, cancel := officialOperationContext(ctx)
 	defer cancel()
-	if raw, official, err := fetchOfficialSite(s.api, ctx, "devices"); official {
-		if err != nil {
-			return nil, err
-		}
-		return s.listOfficial(ctx, raw, deviceQuery)
-	}
-	raw, err := s.loadDevices(ctx)
+	raw, err := fetchOfficialSite(s.api, ctx, "devices")
 	if err != nil {
 		return nil, err
 	}
-	if deviceQuery != "" {
-		dev, err := resolveDeviceRaw(raw, deviceQuery)
-		if err != nil {
-			return nil, err
-		}
-		return ExtractPortsFromDevice(dev), nil
-	}
-	out := make([]Port, 0)
-	for _, m := range raw {
-		if !deviceHasPorts(m) {
-			continue
-		}
-		out = append(out, ExtractPortsFromDevice(m)...)
-	}
-	return out, nil
+	return s.listOfficial(ctx, raw, deviceQuery)
 }
 
 func (s *PortService) listOfficial(ctx context.Context, raw []map[string]any, deviceQuery string) ([]Port, error) {
@@ -333,16 +313,9 @@ func (s *PortService) resolveLegacyDeviceRaw(ctx context.Context, raw []map[stri
 		}
 		return byID[device.ID], nil
 	}
-	officialRaw, official, err := fetchOfficialSite(s.api, ctx, "devices")
+	officialRaw, err := fetchOfficialSite(s.api, ctx, "devices")
 	if err != nil {
 		return nil, err
-	}
-	if !official {
-		device, err := resolve.One(legacy, query)
-		if err != nil {
-			return nil, err
-		}
-		return byID[device.ID], nil
 	}
 	officialDevices := make([]Device, 0, len(officialRaw))
 	for _, item := range officialRaw {
@@ -515,11 +488,6 @@ func indexOverrides(ovs []map[string]any) map[int]map[string]any {
 		m[idx] = o
 	}
 	return m
-}
-
-func deviceHasPorts(m map[string]any) bool {
-	table := sliceOfMaps(m["port_table"])
-	return len(table) > 0
 }
 
 func officialDeviceHasPorts(m map[string]any) bool {

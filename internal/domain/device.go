@@ -59,15 +59,9 @@ func NewDeviceService(api DeviceAPI) *DeviceService {
 }
 
 func (s *DeviceService) List(ctx context.Context) ([]Device, error) {
-	raw, official, err := fetchOfficialSite(s.api, ctx, "devices")
+	raw, err := fetchOfficialSite(s.api, ctx, "devices")
 	if err != nil {
 		return nil, err
-	}
-	if !official {
-		path := s.api.SitePath(client.PathStatDevice)
-		if err := s.api.Do(ctx, http.MethodGet, path, nil, &raw); err != nil {
-			return nil, err
-		}
 	}
 	out := make([]Device, 0, len(raw))
 	for _, m := range raw {
@@ -85,7 +79,7 @@ func (s *DeviceService) Get(ctx context.Context, id string) (Device, error) {
 	if err != nil {
 		return Device{}, err
 	}
-	if !supportsOfficialDetails(s.api) || !looksLikeUUID(overview.ID) {
+	if !looksLikeUUID(overview.ID) {
 		return overview, nil
 	}
 	detail, err := fetchOfficialSiteDetail(s.api, ctx, overview.ID, "devices")
@@ -118,12 +112,9 @@ func (s *DeviceService) getLegacy(ctx context.Context, id string) (Device, error
 	if !looksLikeUUID(id) {
 		return resolve.One(items, id)
 	}
-	raw, official, err := fetchOfficialSite(s.api, ctx, "devices")
+	raw, err := fetchOfficialSite(s.api, ctx, "devices")
 	if err != nil {
 		return Device{}, err
-	}
-	if !official {
-		return resolve.One(items, id)
 	}
 	officialItems := make([]Device, 0, len(raw))
 	for _, item := range raw {
@@ -216,29 +207,19 @@ func mergeOfficialDeviceDetail(overview, detail Device) Device {
 }
 
 func (s *DeviceService) Restart(ctx context.Context, id string) (plan.Plan, Device, error) {
-	if supportsOfficialDetails(s.api) {
-		return s.officialActionPlan(ctx, id, "restart")
-	}
-	return s.cmdPlan(ctx, id, "restart", "update")
+	return s.officialActionPlan(ctx, id, "restart")
 }
 
 func (s *DeviceService) ApplyRestart(ctx context.Context, id string) (ActionAcceptance, error) {
-	return s.applyRestart(ctx, id, nil)
+	return s.applyOfficialRestart(ctx, id, nil)
 }
 
 func (s *DeviceService) ApplyRestartPrepared(ctx context.Context, target plan.Target, id string) (ActionAcceptance, error) {
-	return s.applyRestart(ctx, id, &target)
-}
-
-func (s *DeviceService) applyRestart(ctx context.Context, id string, target *plan.Target) (ActionAcceptance, error) {
-	if supportsOfficialDetails(s.api) {
-		return s.applyOfficialRestart(ctx, id, target)
-	}
-	return s.applyDevMgr(ctx, id, "restart", target)
+	return s.applyOfficialRestart(ctx, id, &target)
 }
 
 func (s *DeviceService) Locate(ctx context.Context, id string) (plan.Plan, Device, error) {
-	return s.cmdPlan(ctx, id, "set-locate", "update")
+	return s.cmdPlan(ctx, id, "set-locate")
 }
 
 func (s *DeviceService) ApplyLocate(ctx context.Context, id string) (ActionAcceptance, error) {
@@ -250,7 +231,7 @@ func (s *DeviceService) ApplyLocatePrepared(ctx context.Context, target plan.Tar
 }
 
 func (s *DeviceService) Upgrade(ctx context.Context, id string) (plan.Plan, Device, error) {
-	return s.cmdPlan(ctx, id, "upgrade", "update")
+	return s.cmdPlan(ctx, id, "upgrade")
 }
 
 func (s *DeviceService) ApplyUpgrade(ctx context.Context, id string) (ActionAcceptance, error) {
@@ -262,97 +243,50 @@ func (s *DeviceService) ApplyUpgradePrepared(ctx context.Context, target plan.Ta
 }
 
 func (s *DeviceService) Adopt(ctx context.Context, id string) (plan.Plan, Device, error) {
-	if supportsOfficialDetails(s.api) {
-		d, _, err := s.resolveOfficialAdoption(ctx, id)
-		if err != nil {
-			return plan.Plan{}, Device{}, err
-		}
-		p := plan.Update("device", d.ID, d.Name, fmt.Sprintf("adopt device %s", d.Name),
-			map[string]any{"action": "none", "mac": d.MAC}, map[string]any{"action": "adopt", "mac": d.MAC})
-		return p, d, nil
-	}
-	return s.cmdPlan(ctx, id, "adopt", "update")
-}
-
-func (s *DeviceService) ApplyAdopt(ctx context.Context, id string) (ActionAcceptance, error) {
-	return s.applyAdopt(ctx, id, nil)
-}
-
-func (s *DeviceService) ApplyAdoptPrepared(ctx context.Context, target plan.Target, id string) (ActionAcceptance, error) {
-	return s.applyAdopt(ctx, id, &target)
-}
-
-func (s *DeviceService) applyAdopt(ctx context.Context, id string, target *plan.Target) (ActionAcceptance, error) {
-	if supportsOfficialDetails(s.api) {
-		return s.applyOfficialAdopt(ctx, id, target)
-	}
-	return s.applyDevMgr(ctx, id, "adopt", target)
-}
-
-func (s *DeviceService) Forget(ctx context.Context, id string) (plan.Plan, Device, error) {
-	if supportsOfficialDetails(s.api) {
-		d, err := s.Get(ctx, id)
-		if err != nil {
-			return plan.Plan{}, Device{}, err
-		}
-		if !looksLikeUUID(d.ID) {
-			return plan.Plan{}, Device{}, apperr.New(apperr.Conflict, "official device target has an invalid ID")
-		}
-		p := plan.Delete("device", d.ID, d.Name, fmt.Sprintf("forget device %s", d.Name),
-			map[string]any{"id": d.ID, "mac": d.MAC, "name": d.Name})
-		return p, d, nil
-	}
-	d, err := s.getLegacy(ctx, id)
+	d, _, err := s.resolveOfficialAdoption(ctx, id)
 	if err != nil {
 		return plan.Plan{}, Device{}, err
 	}
-	p := plan.Delete("device", d.ID, d.Name,
-		fmt.Sprintf("forget device %s", d.Name),
-		map[string]any{"id": d.ID, "mac": d.MAC, "name": d.Name},
-	)
+	p := plan.Update("device", d.ID, d.Name, fmt.Sprintf("adopt device %s", d.Name),
+		map[string]any{"action": "none", "mac": d.MAC}, map[string]any{"action": "adopt", "mac": d.MAC})
+	return p, d, nil
+}
+
+func (s *DeviceService) ApplyAdopt(ctx context.Context, id string) (ActionAcceptance, error) {
+	return s.applyOfficialAdopt(ctx, id, nil)
+}
+
+func (s *DeviceService) ApplyAdoptPrepared(ctx context.Context, target plan.Target, id string) (ActionAcceptance, error) {
+	return s.applyOfficialAdopt(ctx, id, &target)
+}
+
+func (s *DeviceService) Forget(ctx context.Context, id string) (plan.Plan, Device, error) {
+	d, err := s.Get(ctx, id)
+	if err != nil {
+		return plan.Plan{}, Device{}, err
+	}
+	if !looksLikeUUID(d.ID) {
+		return plan.Plan{}, Device{}, apperr.New(apperr.Conflict, "official device target has an invalid ID")
+	}
+	p := plan.Delete("device", d.ID, d.Name, fmt.Sprintf("forget device %s", d.Name),
+		map[string]any{"id": d.ID, "mac": d.MAC, "name": d.Name})
 	return p, d, nil
 }
 
 func (s *DeviceService) ApplyForget(ctx context.Context, id string) (ActionAcceptance, error) {
-	return s.applyForget(ctx, id, nil)
+	return s.applyOfficialForget(ctx, id, nil)
 }
 
 func (s *DeviceService) ApplyForgetPrepared(ctx context.Context, target plan.Target, id string) (ActionAcceptance, error) {
-	return s.applyForget(ctx, id, &target)
+	return s.applyOfficialForget(ctx, id, &target)
 }
 
-func (s *DeviceService) applyForget(ctx context.Context, id string, target *plan.Target) (ActionAcceptance, error) {
-	if supportsOfficialDetails(s.api) {
-		return s.applyOfficialForget(ctx, id, target)
-	}
-	d, err := s.getLegacy(ctx, id)
-	if err != nil {
-		return ActionAcceptance{}, err
-	}
-	if target != nil {
-		p := plan.Delete("device", d.ID, d.Name, fmt.Sprintf("forget device %s", d.Name),
-			map[string]any{"id": d.ID, "mac": d.MAC, "name": d.Name})
-		if err := requirePreparedTarget(*target, p.Changes); err != nil {
-			return ActionAcceptance{}, err
-		}
-	}
-	path := s.api.SitePath(client.PathCmdDevMgr)
-	if err := s.api.Do(ctx, http.MethodPost, path, map[string]any{"cmd": "delete-device", "mac": d.MAC}, nil); err != nil {
-		return ActionAcceptance{}, err
-	}
-	return ActionAcceptance{Accepted: true}, nil
-}
-
-func (s *DeviceService) cmdPlan(ctx context.Context, id, cmd, op string) (plan.Plan, Device, error) {
+func (s *DeviceService) cmdPlan(ctx context.Context, id, cmd string) (plan.Plan, Device, error) {
 	d, err := s.getLegacy(ctx, id)
 	if err != nil {
 		return plan.Plan{}, Device{}, err
 	}
-	summary := fmt.Sprintf("%s device %s", cmd, d.Name)
-	if op == "delete" {
-		return plan.Delete("device", d.ID, d.Name, summary, map[string]any{"cmd": cmd, "mac": d.MAC}), d, nil
-	}
-	p := plan.Update("device", d.ID, d.Name, summary,
+	p := plan.Update("device", d.ID, d.Name, fmt.Sprintf("%s device %s", cmd, d.Name),
 		map[string]any{"action": "none"},
 		map[string]any{"action": cmd, "mac": d.MAC},
 	)
@@ -421,12 +355,9 @@ func (s *DeviceService) applyOfficialRestart(ctx context.Context, query string, 
 }
 
 func (s *DeviceService) getPendingOfficial(ctx context.Context, query string) (pendingDevice, error) {
-	raw, official, err := fetchOfficialGlobal(s.api, ctx, "pending-devices")
+	raw, err := fetchOfficialGlobal(s.api, ctx, "pending-devices")
 	if err != nil {
 		return pendingDevice{}, err
-	}
-	if !official {
-		return pendingDevice{}, apperr.New(apperr.Internal, "official pending-device transport is unavailable")
 	}
 	items := make([]pendingDevice, 0, len(raw))
 	for _, item := range raw {
