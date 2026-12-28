@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -52,14 +53,20 @@ const (
 )
 
 var (
-	controllerErrorCodePattern   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9._-]{0,127}$`)
-	controllerSecretPattern      = regexp.MustCompile(`(?i)\b(api[-_ ]?key|authorization|bearer|token|password|passphrase|secret|cookie|csrf)\b\s*[:=]\s*(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;]+)`)
+	controllerErrorCodePattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9._-]{0,127}$`)
+	// Authorization and cookie values can hold several parts, so the rest of
+	// the message is redacted. Other keys may carry a prefix, as in x_passphrase.
+	// Only the captured value is redacted.
+	controllerHeaderPattern      = regexp.MustCompile(`(?i)(?:authorization|cookie)[a-z0-9_-]*\s*[:=]\s*(.+)`)
+	controllerSecretPattern      = regexp.MustCompile(`(?i)(?:api[-_ ]?key|bearer|token|password|passphrase|psk|secret|csrf)[a-z0-9_-]*\s*[:=]\s*("[^"\r\n]*"|'[^'\r\n]*'|[^\s,;]+)`)
+	controllerBearerPattern      = regexp.MustCompile(`(?i)\bbearer\s+("[^"\r\n]*"|'[^'\r\n]*'|[^\s,;]+)`)
 	controllerURLPattern         = regexp.MustCompile(`(?i)https?://[^\s,;]+`)
 	controllerUUIDPattern        = regexp.MustCompile(`(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b`)
 	controllerMACPattern         = regexp.MustCompile(`(?i)\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b`)
 	controllerIPv4Pattern        = regexp.MustCompile(`\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?:/[0-9]{1,3})?\b`)
-	controllerIPv6Pattern        = regexp.MustCompile(`(?i)(?:\b[0-9a-f]{1,4})?(?::[0-9a-f]{0,4}){2,7}\b`)
-	controllerQuotedValuePattern = regexp.MustCompile("(?:\\\"[^\\\"\\r\\n]*\\\"|'[^'\\r\\n]*'|`[^`\\r\\n]*`)")
+	controllerIPv6Pattern        = regexp.MustCompile(`(?i)(?:\b[0-9a-f]{1,4})?(?::[0-9a-f]{0,4}){2,8}(?:/[0-9]{1,3})?`)
+	controllerQuotedValuePattern = regexp.MustCompile("(?:\\\"[^\\\"\\r\\n]*(?:\\\"|$)|`[^`\\r\\n]*(?:`|$))")
+	controllerSingleQuotePattern = regexp.MustCompile(`'[^'\r\n]*'`)
 	controllerLongTokenPattern   = regexp.MustCompile(`\b[A-Za-z0-9_+/=-]{24,}\b`)
 	// controllerSchemaTypeIDPattern matches a single-case schema discriminator
 	// token, such as TCP or NAMED_PROTOCOL. It is shorter than a long token.
@@ -425,23 +432,117 @@ func sanitizeControllerErrorMessage(value string, keepSchemaTypeIDs bool) (strin
 		return "", false
 	}
 
-	value = controllerSecretPattern.ReplaceAllString(value, "$1=[redacted]")
+	return strings.Join(strings.Fields(redactSpans(value, controllerErrorSpans(value, keepSchemaTypeIDs))), " "), true
+}
+
+// controllerErrorSpans returns the byte range of each value to redact. Every
+// pattern reads the original message, so one match cannot hide part of another.
+func controllerErrorSpans(value string, keepSchemaTypeIDs bool) [][2]int {
+	var spans [][2]int
+	for _, pattern := range []*regexp.Regexp{
+		controllerHeaderPattern,
+		controllerSecretPattern,
+		controllerBearerPattern,
+	} {
+		for _, match := range pattern.FindAllStringSubmatchIndex(value, -1) {
+			spans = append(spans, [2]int{match[2], match[3]})
+		}
+	}
 	for _, pattern := range []*regexp.Regexp{
 		controllerURLPattern,
 		controllerUUIDPattern,
 		controllerMACPattern,
 		controllerIPv4Pattern,
 		controllerIPv6Pattern,
-		controllerQuotedValuePattern,
 		controllerLongTokenPattern,
 	} {
-		if pattern == controllerQuotedValuePattern && keepSchemaTypeIDs {
-			value = pattern.ReplaceAllStringFunc(value, redactQuotedNonSchemaTypeID)
+		for _, match := range pattern.FindAllStringIndex(value, -1) {
+			spans = append(spans, [2]int{match[0], match[1]})
+		}
+	}
+	quoted := singleQuotedSpans(value)
+	for _, match := range controllerQuotedValuePattern.FindAllStringIndex(value, -1) {
+		quoted = append(quoted, [2]int{match[0], match[1]})
+	}
+	for _, span := range quoted {
+		if keepSchemaTypeIDs && isQuotedSchemaTypeID(value[span[0]:span[1]]) {
 			continue
 		}
-		value = pattern.ReplaceAllString(value, "[redacted]")
+		spans = append(spans, span)
 	}
-	return strings.Join(strings.Fields(value), " "), true
+	return spans
+}
+
+// redactSpans replaces each range, or run of touching ranges, once.
+func redactSpans(value string, spans [][2]int) string {
+	slices.SortFunc(spans, func(a, b [2]int) int { return a[0] - b[0] })
+	var out strings.Builder
+	end := 0
+	for i, span := range spans {
+		if i == 0 || span[0] > end {
+			out.WriteString(value[end:span[0]])
+			out.WriteString("[redacted]")
+		}
+		end = max(end, span[1])
+	}
+	out.WriteString(value[end:])
+	return out.String()
+}
+
+func isQuotedSchemaTypeID(quoted string) bool {
+	return len(quoted) > 2 && quoted[0] == quoted[len(quoted)-1] &&
+		controllerSchemaTypeIDPattern.MatchString(quoted[1:len(quoted)-1])
+}
+
+// singleQuotedSpans finds single-quoted values. A quote that follows a letter
+// or digit is an apostrophe, not an opening quote, and an apostrophe inside a
+// value does not end it. A value without a closing quote runs to the end of
+// the message. Text without an opening quote falls back to pairing its quotes.
+func singleQuotedSpans(value string) [][2]int {
+	var spans [][2]int
+	pairs := func(from, to int) {
+		for _, match := range controllerSingleQuotePattern.FindAllStringIndex(value[from:to], -1) {
+			spans = append(spans, [2]int{from + match[0], from + match[1]})
+		}
+	}
+	from := 0
+	for {
+		start := from
+		for start < len(value) && (value[start] != '\'' || endsWithWordRune(value[:start])) {
+			start++
+		}
+		pairs(from, start)
+		if start == len(value) {
+			return spans
+		}
+		end := -1
+		for i := start + 1; i < len(value); i++ {
+			if value[i] != '\'' {
+				continue
+			}
+			if end >= 0 && !endsWithWordRune(value[:i]) {
+				break // The next quoted value starts here.
+			}
+			if !startsWithWordRune(value[i+1:]) {
+				end = i + 1
+			}
+		}
+		if end < 0 {
+			end = len(value)
+		}
+		spans = append(spans, [2]int{start, end})
+		from = end
+	}
+}
+
+func startsWithWordRune(value string) bool {
+	r, _ := utf8.DecodeRuneInString(value)
+	return unicode.IsLetter(r) || unicode.IsDigit(r)
+}
+
+func endsWithWordRune(value string) bool {
+	r, _ := utf8.DecodeLastRuneInString(value)
+	return unicode.IsLetter(r) || unicode.IsDigit(r)
 }
 
 func redactQuotedNonSchemaTypeID(quoted string) string {
