@@ -10,19 +10,13 @@ import (
 
 	"github.com/noahjenkins/unifi-cli/internal/buildinfo"
 	"github.com/noahjenkins/unifi-cli/internal/cli"
-	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
 func TestRootHelpShowsPublicCommandsOnly(t *testing.T) {
-	root := cli.NewRoot()
-	buf := new(bytes.Buffer)
-	root.SetOut(buf)
-	root.SetErr(buf)
-	root.SetArgs([]string{"--help"})
-	if err := root.Execute(); err != nil {
+	out, err := executeCLIWithStdout(t, "--help")
+	if err != nil {
 		t.Fatalf("help: %v", err)
 	}
-	out := buf.String()
 	if !strings.Contains(out, "auth") {
 		t.Fatalf("help missing auth:\n%s", out)
 	}
@@ -49,15 +43,10 @@ func TestRootHelpShowsPublicCommandsOnly(t *testing.T) {
 func TestRootHelpShowsExactUnofficialProjectDisclaimer(t *testing.T) {
 	const disclaimer = "**Unofficial project.** unifi-cli is an independent community tool and is not affiliated with, endorsed by, or sponsored by Ubiquiti Inc. UniFi is a trademark of Ubiquiti Inc."
 
-	root := cli.NewRoot()
-	buf := new(bytes.Buffer)
-	root.SetOut(buf)
-	root.SetErr(buf)
-	root.SetArgs([]string{"--help"})
-	if err := root.Execute(); err != nil {
+	out, err := executeCLIWithStdout(t, "--help")
+	if err != nil {
 		t.Fatalf("help: %v", err)
 	}
-	out := buf.String()
 	if strings.Count(out, disclaimer) != 1 {
 		t.Fatalf("root help must contain the exact disclaimer once:\n%s", out)
 	}
@@ -170,44 +159,22 @@ func TestVersionCommandJSON(t *testing.T) {
 
 func assertSchemaV1Output(t *testing.T, output []byte) {
 	t.Helper()
-	data, err := os.ReadFile("../../schemas/schema-v1.json")
-	if err != nil {
+	var document any
+	if err := json.Unmarshal(output, &document); err != nil {
 		t.Fatal(err)
 	}
-	var schemaDocument, outputDocument any
-	if err := json.Unmarshal(data, &schemaDocument); err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal(output, &outputDocument); err != nil {
-		t.Fatal(err)
-	}
-	compiler := jsonschema.NewCompiler()
-	if err := compiler.AddResource("schema-v1.json", schemaDocument); err != nil {
-		t.Fatal(err)
-	}
-	schema, err := compiler.Compile("schema-v1.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := schema.Validate(outputDocument); err != nil {
-		t.Fatalf("output violates schema-v1: %v", err)
-	}
+	cli.AssertSchemaV1Document(t, document)
 }
 
 func TestDeviceHelp(t *testing.T) {
-	root := cli.NewRoot()
-	buf := new(bytes.Buffer)
-	root.SetOut(buf)
-	root.SetErr(buf)
-	root.SetArgs([]string{"device", "list", "--help"})
-	if err := root.Execute(); err != nil {
+	out, err := executeCLIWithStdout(t, "device", "list", "--help")
+	if err != nil {
 		t.Fatalf("device list help: %v", err)
 	}
-	out := buf.String()
 	if !strings.Contains(out, "List devices") {
 		t.Fatalf("device list help:\n%s", out)
 	}
-	cmd, _, err := root.Find([]string{"device", "get"})
+	cmd, _, err := cli.NewRoot().Find([]string{"device", "get"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -240,28 +207,11 @@ func TestConfigShowRejectsLegacyCredentialsWithoutLeakingValues(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	root := cli.NewRoot()
-	// Commands write to os.Stdout; swap temporarily.
-	oldOut := os.Stdout
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	os.Stdout = w
-
-	root.SetArgs([]string{"--config", path, "config", "show"})
-	execErr := root.Execute()
-
-	_ = w.Close()
-	os.Stdout = oldOut
-	var buf bytes.Buffer
-	_, _ = buf.ReadFrom(r)
-	_ = r.Close()
+	out, execErr := executeCLIWithStdout(t, "--config", path, "config", "show")
 
 	if execErr == nil {
 		t.Fatal("config show accepted legacy credentials")
 	}
-	out := buf.String()
 	for _, secret := range []string{"legacy-username", "legacy-password", "legacy-api-key"} {
 		if strings.Contains(execErr.Error(), secret) || strings.Contains(out, secret) {
 			t.Fatalf("legacy credential leaked: %q", secret)
@@ -280,25 +230,11 @@ func TestConfigShowPrintsOnlyNonSecretFields(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	root := cli.NewRoot()
-	oldOut := os.Stdout
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	os.Stdout = w
-	root.SetArgs([]string{"--config", path, "config", "show"})
-	execErr := root.Execute()
-	_ = w.Close()
-	os.Stdout = oldOut
-	var buf bytes.Buffer
-	_, _ = buf.ReadFrom(r)
-	_ = r.Close()
+	out, execErr := executeCLIWithStdout(t, "--config", path, "config", "show")
 	if execErr != nil {
 		t.Fatalf("config show: %v", execErr)
 	}
 
-	out := buf.String()
 	for _, required := range []string{"host:", "port:", "insecure:", "site:", "safe_mode:", "timeout:"} {
 		if !strings.Contains(out, required) {
 			t.Fatalf("config show missing %q:\n%s", required, out)
@@ -312,15 +248,10 @@ func TestConfigShowPrintsOnlyNonSecretFields(t *testing.T) {
 }
 
 func TestLoginHelpShowsOnlyFileFallbackAuthOption(t *testing.T) {
-	root := cli.NewRoot()
-	buf := new(bytes.Buffer)
-	root.SetOut(buf)
-	root.SetErr(buf)
-	root.SetArgs([]string{"login", "--help"})
-	if err := root.Execute(); err != nil {
+	out, err := executeCLIWithStdout(t, "login", "--help")
+	if err != nil {
 		t.Fatalf("login help: %v", err)
 	}
-	out := buf.String()
 	if !strings.Contains(out, "--file-fallback") {
 		t.Fatalf("login help missing file fallback:\n%s", out)
 	}

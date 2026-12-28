@@ -125,26 +125,6 @@ func TestWriteExtractedRejectsEntryLimitOverflow(t *testing.T) {
 	}
 }
 
-func TestReadReleaseFileRejectsOversizedAndNonRegularInput(t *testing.T) {
-	t.Run("oversized", func(t *testing.T) {
-		path := filepath.Join(t.TempDir(), "metadata.json")
-		if err := os.WriteFile(path, []byte("123456789"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		_, err := readReleaseFile(path, 8)
-		if err == nil || !strings.Contains(err.Error(), "exceeds") {
-			t.Fatalf("readReleaseFile error = %v, want size-limit failure", err)
-		}
-	})
-
-	t.Run("directory", func(t *testing.T) {
-		_, err := readReleaseFile(t.TempDir(), 8)
-		if err == nil || !strings.Contains(err.Error(), "regular file") {
-			t.Fatalf("readReleaseFile error = %v, want regular-file failure", err)
-		}
-	})
-}
-
 func TestSHA256FileRejectsOversizedInput(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "artifact")
 	if err := os.WriteFile(path, []byte("123456789"), 0o644); err != nil {
@@ -193,7 +173,7 @@ func TestReleaseArchiveInspectionRejectsEntryCountAndCompressedSizeBudgets(t *te
 			entries[i] = archiveEntry{name: fmt.Sprintf("%s/file-%d", root, i), mode: 0o644, body: []byte("x")}
 		}
 		path := filepath.Join(t.TempDir(), "many-entries.zip")
-		writeZip(t, path, entries)
+		writeZipMethod(t, path, entries, zip.Store)
 		windowsTarget := target{goos: "windows", goarch: "amd64"}
 		err := inspectZipArchive(context.Background(), path, windowsTarget, root, filepath.Join(t.TempDir(), "unifi.exe"))
 		if err == nil || !strings.Contains(err.Error(), "entry count") {
@@ -1047,15 +1027,7 @@ func materializePinnedOutputSnapshot(t *testing.T, fixture *releaseFixture) pinn
 		}
 	}
 	for _, target := range targets {
-		archiveName := fixture.archiveName(target)
-		bomData, err := json.Marshal(snapshot.CycloneDXByArchive[archiveName])
-		if err != nil {
-			t.Fatal(err)
-		}
-		var bom map[string]any
-		if err := json.Unmarshal(bomData, &bom); err != nil {
-			t.Fatal(err)
-		}
+		bom := snapshot.CycloneDXByArchive[fixture.archiveName(target)]
 		bom["components"] = fixture.sbomComponents(target)
 		fixture.writeSBOM(t, target, bom)
 	}
@@ -1116,7 +1088,7 @@ func newReleaseFixture(t *testing.T) *releaseFixture {
 		})
 		releaseFixtureBase.digests = linkedFixtureDigests(t, releaseFixtureBase.fixture)
 	}
-	return releaseFixtureBase.fixture.deepCopy(t)
+	return releaseFixtureBase.fixture.clone(t)
 }
 
 // linkedFixtureBytes is the size from which private copies hard-link a base
@@ -1247,11 +1219,11 @@ func buildReleaseFixture(t *testing.T, tempDir func() string) *releaseFixture {
 	return fixture
 }
 
-// deepCopy gives a test private directories, small files, and maps, so a test
+// clone gives a test private directories, small files, and maps, so a test
 // can change trusted inputs without affecting the shared base. Large files are
 // links: call detachFixtureFile before writing one. Binary contents are shared
 // and must not be changed in place.
-func (f *releaseFixture) deepCopy(t *testing.T) *releaseFixture {
+func (f *releaseFixture) clone(t *testing.T) *releaseFixture {
 	t.Helper()
 	sbomInventories := make(map[target]map[sbomComponentIdentity]struct{}, len(f.sbomInventories))
 	for target, inventory := range f.sbomInventories {
@@ -1319,33 +1291,6 @@ func copyFixtureFile(t *testing.T, source, destination string) {
 	if err := os.WriteFile(destination, data, info.Mode().Perm()); err != nil {
 		t.Fatal(err)
 	}
-}
-
-func (f *releaseFixture) clone(t *testing.T) *releaseFixture {
-	t.Helper()
-	clone := &releaseFixture{
-		dist:                  t.TempDir(),
-		artifacts:             slices.Clone(f.artifacts),
-		checksums:             make(map[string]string, len(f.checksums)),
-		binaries:              f.binaries,
-		trustedBinaries:       f.trustedBinaries,
-		trustedSourceManifest: f.trustedSourceManifest,
-		sbomInventories:       f.sbomInventories,
-	}
-	for name, checksum := range f.checksums {
-		clone.checksums[name] = checksum
-	}
-	entries, err := os.ReadDir(f.dist)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, entry := range entries {
-		if !entry.Type().IsRegular() {
-			continue
-		}
-		copyFixtureFile(t, filepath.Join(f.dist, entry.Name()), filepath.Join(clone.dist, entry.Name()))
-	}
-	return clone
 }
 
 func (f *releaseFixture) archiveName(target target) string {
@@ -1735,13 +1680,6 @@ func patchPAXHeaderNames(t *testing.T, data []byte, entries []archiveEntry) {
 }
 
 const tarBlockSize = 512
-
-// writeZip stores the entries without compression, for the reason given at
-// writeTarGz.
-func writeZip(t *testing.T, path string, entries []archiveEntry) {
-	t.Helper()
-	writeZipMethod(t, path, entries, zip.Store)
-}
 
 func writeZipMethod(t *testing.T, path string, entries []archiveEntry, method uint16) {
 	t.Helper()

@@ -26,23 +26,16 @@ import (
 )
 
 type memoryAPIKeyStore struct {
-	mu                 sync.Mutex
-	keys               map[string]string
-	loadErr            error
-	deleteErr          error
-	loadCalls          int
-	saveCalls          int
-	deleteCalls        int
-	deletedControllers []string
+	mu          sync.Mutex
+	keys        map[string]string
+	loadCalls   int
+	deleteCalls int
 }
 
 func (s *memoryAPIKeyStore) Load(controller string) (string, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.loadCalls++
-	if s.loadErr != nil {
-		return "", false, s.loadErr
-	}
 	apiKey, found := s.keys[controller]
 	return apiKey, found, nil
 }
@@ -50,7 +43,6 @@ func (s *memoryAPIKeyStore) Load(controller string) (string, bool, error) {
 func (s *memoryAPIKeyStore) Save(controller, apiKey string, _ bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.saveCalls++
 	if s.keys == nil {
 		s.keys = make(map[string]string)
 	}
@@ -62,10 +54,6 @@ func (s *memoryAPIKeyStore) Delete(controller string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.deleteCalls++
-	s.deletedControllers = append(s.deletedControllers, controller)
-	if s.deleteErr != nil {
-		return s.deleteErr
-	}
 	delete(s.keys, controller)
 	return nil
 }
@@ -120,7 +108,7 @@ func TestConcurrentSavedAPIKey401InvalidationDoesNotDeletePersistedKey(t *testin
 
 var _ authstore.Store = (*memoryAPIKeyStore)(nil)
 
-func testConfig(t *testing.T, srv *httptest.Server) config.Config {
+func testConfig(t testing.TB, srv *httptest.Server) config.Config {
 	t.Helper()
 	u, err := url.Parse(srv.URL)
 	if err != nil {
@@ -143,18 +131,20 @@ func testConfig(t *testing.T, srv *httptest.Server) config.Config {
 	}
 }
 
+func newTestClient(t *testing.T, srv *httptest.Server) *client.Client {
+	t.Helper()
+	c, err := client.NewWithAPIKey(testConfig(t, srv), "key", "interactive_api_key")
+	if err != nil {
+		t.Fatalf("NewWithAPIKey: %v", err)
+	}
+	return c
+}
+
 func loadTestConfig(t *testing.T, srv *httptest.Server, extra string) config.Config {
 	t.Helper()
-	u, err := url.Parse(srv.URL)
-	if err != nil {
-		t.Fatalf("parse server url: %v", err)
-	}
-	host, portStr, err := net.SplitHostPort(u.Host)
-	if err != nil {
-		t.Fatalf("split host port: %v", err)
-	}
+	server := testConfig(t, srv)
 	path := filepath.Join(t.TempDir(), "config.yaml")
-	contents := fmt.Sprintf("host: %q\nport: %s\ntimeout: 5s\n%s", host, portStr, extra)
+	contents := fmt.Sprintf("host: %q\nport: %d\ntimeout: 5s\n%s", server.Host, server.Port, extra)
 	if err := os.WriteFile(path, []byte(contents), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -270,8 +260,8 @@ func TestSavedAPIKey401PreservesPersistedKeyAndHintsLogin(t *testing.T) {
 	if got := apperr.As(err).Hint; got != "run 'unifi login' to save an API key" {
 		t.Fatalf("hint = %q", got)
 	}
-	if store.deleteCalls != 0 || len(store.deletedControllers) != 0 {
-		t.Fatalf("deleted controllers = %q, want none", store.deletedControllers)
+	if store.deleteCalls != 0 {
+		t.Fatalf("saved key delete calls = %d, want 0", store.deleteCalls)
 	}
 	if got := store.keys[cfg.BaseURL()]; got != "expired-key" {
 		t.Fatalf("expired controller API key = %q, want persisted key unchanged", got)
@@ -559,11 +549,8 @@ func TestDoMapsOfficialBadRequestValidationError(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	c, err := client.NewWithAPIKey(testConfig(t, srv), "key", "interactive_api_key")
-	if err != nil {
-		t.Fatalf("NewWithAPIKey: %v", err)
-	}
-	err = c.DoOfficial(context.Background(), http.MethodPost, "/firewall/policies", map[string]any{"name": "synthetic"}, nil)
+	c := newTestClient(t, srv)
+	err := c.DoOfficial(context.Background(), http.MethodPost, "/firewall/policies", map[string]any{"name": "synthetic"}, nil)
 	if !apperr.Is(err, apperr.ValidationFailed) {
 		t.Fatalf("error = %v, want validation_failed", err)
 	}
@@ -584,11 +571,8 @@ func TestDoSanitizesOfficialBadRequestValidationError(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	c, err := client.NewWithAPIKey(testConfig(t, srv), "key", "interactive_api_key")
-	if err != nil {
-		t.Fatalf("NewWithAPIKey: %v", err)
-	}
-	err = c.DoOfficial(context.Background(), http.MethodPost, "/firewall/policies", nil, nil)
+	c := newTestClient(t, srv)
+	err := c.DoOfficial(context.Background(), http.MethodPost, "/firewall/policies", nil, nil)
 	if !apperr.Is(err, apperr.ValidationFailed) {
 		t.Fatalf("error = %v, want validation_failed", err)
 	}
@@ -654,10 +638,7 @@ func TestDoKeepsRejectedSchemaTypeIDForOfficialUnknownTypeError(t *testing.T) {
 			}))
 			defer srv.Close()
 
-			c, err := client.NewWithAPIKey(testConfig(t, srv), "key", "interactive_api_key")
-			if err != nil {
-				t.Fatalf("NewWithAPIKey: %v", err)
-			}
+			c := newTestClient(t, srv)
 			err = c.DoOfficial(context.Background(), http.MethodPost, "/firewall/policies", nil, nil)
 			if !apperr.Is(err, apperr.ValidationFailed) {
 				t.Fatalf("error = %v, want validation_failed", err)
@@ -677,11 +658,8 @@ func TestDoRedactsQuotedTokensForOtherOfficialBadRequestCodes(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	c, err := client.NewWithAPIKey(testConfig(t, srv), "key", "interactive_api_key")
-	if err != nil {
-		t.Fatalf("NewWithAPIKey: %v", err)
-	}
-	err = c.DoOfficial(context.Background(), http.MethodPost, "/firewall/policies", nil, nil)
+	c := newTestClient(t, srv)
+	err := c.DoOfficial(context.Background(), http.MethodPost, "/firewall/policies", nil, nil)
 	want := "validation_failed: controller returned HTTP status 400: api.validation.rejected: value [redacted] is invalid"
 	if err == nil || err.Error() != want {
 		t.Fatalf("error = %v, want %q", err, want)
@@ -710,11 +688,8 @@ func TestDoRejectsUnsafeOrMalformedOfficialBadRequestDetails(t *testing.T) {
 			}))
 			defer srv.Close()
 
-			c, err := client.NewWithAPIKey(testConfig(t, srv), "key", "interactive_api_key")
-			if err != nil {
-				t.Fatalf("NewWithAPIKey: %v", err)
-			}
-			err = c.DoOfficial(context.Background(), http.MethodPost, "/firewall/policies", nil, nil)
+			c := newTestClient(t, srv)
+			err := c.DoOfficial(context.Background(), http.MethodPost, "/firewall/policies", nil, nil)
 			if !apperr.Is(err, apperr.ValidationFailed) {
 				t.Fatalf("error = %v, want validation_failed", err)
 			}
@@ -733,11 +708,8 @@ func TestDoKeepsLegacyBadRequestBodyOpaque(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	c, err := client.NewWithAPIKey(testConfig(t, srv), "key", "interactive_api_key")
-	if err != nil {
-		t.Fatalf("NewWithAPIKey: %v", err)
-	}
-	err = c.Do(context.Background(), http.MethodPost, "/legacy", nil, nil)
+	c := newTestClient(t, srv)
+	err := c.Do(context.Background(), http.MethodPost, "/legacy", nil, nil)
 	if !apperr.Is(err, apperr.Internal) {
 		t.Fatalf("error = %v, want internal", err)
 	}
@@ -754,11 +726,8 @@ func TestDoRejectsOversizedControllerResponse(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	c, err := client.NewWithAPIKey(testConfig(t, srv), "key", "interactive_api_key")
-	if err != nil {
-		t.Fatalf("NewWithAPIKey: %v", err)
-	}
-	err = c.Do(context.Background(), http.MethodGet, client.PathSelfSites, nil, nil)
+	c := newTestClient(t, srv)
+	err := c.Do(context.Background(), http.MethodGet, client.PathSelfSites, nil, nil)
 	if err == nil || !strings.Contains(err.Error(), "response is too large") {
 		t.Fatalf("Do error = %v, want bounded-response failure", err)
 	}
@@ -898,11 +867,8 @@ func TestDoMapsLegacyMetaErrors(t *testing.T) {
 				_, _ = io.WriteString(w, tt.body)
 			}))
 			defer srv.Close()
-			c, err := client.NewWithAPIKey(testConfig(t, srv), "key", "interactive_api_key")
-			if err != nil {
-				t.Fatalf("NewWithAPIKey: %v", err)
-			}
-			err = c.Do(context.Background(), http.MethodPost, "/legacy", nil, tt.out)
+			c := newTestClient(t, srv)
+			err := c.Do(context.Background(), http.MethodPost, "/legacy", nil, tt.out)
 			if !apperr.Is(err, apperr.ValidationFailed) || err.Error() != tt.want {
 				t.Fatalf("error = %v, want %q", err, tt.want)
 			}
@@ -915,10 +881,7 @@ func TestDoAcceptsLegacyOKEnvelope(t *testing.T) {
 		_, _ = io.WriteString(w, `{"meta":{"rc":"ok"},"data":[]}`)
 	}))
 	defer srv.Close()
-	c, err := client.NewWithAPIKey(testConfig(t, srv), "key", "interactive_api_key")
-	if err != nil {
-		t.Fatalf("NewWithAPIKey: %v", err)
-	}
+	c := newTestClient(t, srv)
 	if err := c.Do(context.Background(), http.MethodPost, "/legacy", nil, nil); err != nil {
 		t.Fatalf("Do: %v", err)
 	}
