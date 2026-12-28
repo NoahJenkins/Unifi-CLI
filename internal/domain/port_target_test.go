@@ -30,16 +30,28 @@ func TestPortGetNeedsADevice(t *testing.T) {
 	}
 }
 
-func TestPortClearNameAcceptsTheDefaultName(t *testing.T) {
-	// The sample port has the custom name AP-Uplink and the default name Port 12.
-	api := &fakePortAPI{devices: []map[string]any{sampleSwitchDevice()}}
-	port, err := domain.NewPortService(api).ApplyUpdate(context.Background(), "Switch-Core", 12, domain.PortInput{ClearName: true})
-	if err != nil || port.Name != "Port 12" {
-		t.Errorf("clear name = %+v, %v, want the default name", port, err)
-	}
+func TestPortClearAcceptsTheDefaultValue(t *testing.T) {
+	// The sample port has the custom name AP-Uplink and profile prof-ap over the
+	// defaults Port 12 and prof-all.
+	for _, tt := range []struct {
+		name                  string
+		in                    domain.PortInput
+		wantName, wantProfile string
+	}{
+		{"name", domain.PortInput{ClearName: true}, "Port 12", "prof-ap"},
+		{"profile", domain.PortInput{ClearProfile: true}, "AP-Uplink", "prof-all"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			api := &fakePortAPI{devices: []map[string]any{sampleSwitchDevice()}}
+			port, err := domain.NewPortService(api).ApplyUpdate(context.Background(), "Switch-Core", 12, tt.in)
+			if err != nil || port.Name != tt.wantName || port.Profile != tt.wantProfile {
+				t.Errorf("clear = %+v, %v, want name %q and profile %q", port, err, tt.wantName, tt.wantProfile)
+			}
 
-	ignored := &fakePortAPI{devices: []map[string]any{sampleSwitchDevice()}, ignorePuts: true}
-	if _, err := domain.NewPortService(ignored).ApplyUpdate(context.Background(), "Switch-Core", 12, domain.PortInput{ClearName: true}); !apperr.Is(err, apperr.Conflict) {
-		t.Errorf("clear name that was not stored: error = %v, want conflict", err)
+			ignored := &fakePortAPI{devices: []map[string]any{sampleSwitchDevice()}, ignorePuts: true}
+			if _, err := domain.NewPortService(ignored).ApplyUpdate(context.Background(), "Switch-Core", 12, tt.in); !apperr.Is(err, apperr.Conflict) {
+				t.Errorf("clear that was not stored: error = %v, want conflict", err)
+			}
+		})
 	}
 }

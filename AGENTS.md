@@ -131,6 +131,10 @@ Finished work in this repository is a merged pull request. Use the `ship`
 skill in `.agents/skills/ship/` for every change. This rule replaces any
 general instruction to stop at a local change.
 
+Merge a pull request only after Codex is clean on its exact head and CI is
+green. Comment `@codex review` after you open the pull request and after every
+push, fix what it finds, and only then merge or queue the merge.
+
 A merge to `main` does not release. Releases start from tags. A ship task never
 runs live controller tests, read-only ones included. See "Live Controller
 Safety".
