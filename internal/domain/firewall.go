@@ -198,7 +198,6 @@ type resolvedFirewallReorder struct {
 }
 
 type resolvedFirewallMove struct {
-	binding           FirewallMoveBinding
 	sourceZoneID      string
 	destinationZoneID string
 	before            FirewallOrdering
@@ -881,7 +880,7 @@ func (s *FirewallService) resolveMoveBinding(ctx context.Context, docs []firewal
 		return resolvedFirewallMove{}, err
 	}
 	return resolvedFirewallMove{
-		binding: binding, sourceZoneID: policy.SourceZoneID, destinationZoneID: policy.DestinationZoneID,
+		sourceZoneID: policy.SourceZoneID, destinationZoneID: policy.DestinationZoneID,
 		before: current, after: after,
 	}, nil
 }

@@ -56,7 +56,7 @@ func newDNSCreateCmd() *cobra.Command {
 		Use:   "create",
 		Short: "Create an official local DNS policy",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			in, err := values.input(cmd, true)
+			in, err := values.input(cmd)
 			if err != nil {
 				return emitErr("dns", "create", err)
 			}
@@ -75,7 +75,7 @@ func newDNSUpdateCmd() *cobra.Command {
 		Short: "Update an official local DNS policy",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			in, err := values.input(cmd, false)
+			in, err := values.input(cmd)
 			if err != nil {
 				return emitErr("dns", "update", err)
 			}
@@ -128,7 +128,7 @@ func (v *dnsPolicyFlagValues) bind(cmd *cobra.Command, includeType bool) {
 	cmd.Flags().IntVar(&v.ttl, "ttl", 0, "A, AAAA, or CNAME TTL in seconds (default 300 on create)")
 }
 
-func (v dnsPolicyFlagValues) input(cmd *cobra.Command, create bool) (domain.DNSInput, error) {
+func (v dnsPolicyFlagValues) input(cmd *cobra.Command) (domain.DNSInput, error) {
 	if cmd.Flags().Changed("ip") && cmd.Flags().Changed("ipv4") {
 		return domain.DNSInput{}, apperr.New(apperr.ValidationFailed, "use only one of --ip and --ipv4")
 	}
@@ -136,7 +136,9 @@ func (v dnsPolicyFlagValues) input(cmd *cobra.Command, create bool) (domain.DNSI
 	if cmd.Flags().Changed("ip") {
 		ipv4 = v.ip
 	}
-	in := domain.DNSInput{
+	// Only create registers --type, so Type stays empty for an update.
+	return domain.DNSInput{
+		Type:                v.recordType,
 		Name:                v.name,
 		SetName:             cmd.Flags().Changed("name"),
 		IP:                  ipv4,
@@ -167,11 +169,7 @@ func (v dnsPolicyFlagValues) input(cmd *cobra.Command, create bool) (domain.DNSI
 		SetEnabled:          cmd.Flags().Changed("enabled"),
 		TTLSeconds:          v.ttl,
 		SetTTL:              cmd.Flags().Changed("ttl"),
-	}
-	if create {
-		in.Type = v.recordType
-	}
-	return in, nil
+	}, nil
 }
 
 func newDNSDeleteCmd() *cobra.Command {

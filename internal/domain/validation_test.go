@@ -41,7 +41,6 @@ func TestWlanInputValidation(t *testing.T) {
 	for _, input := range []domain.WlanInput{
 		{Name: "", Security: "open"},
 		{Name: "Bad security", Security: "rot13"},
-		{Name: "Bad band", Security: "open", Band: "900mhz"},
 		{Name: "Missing PSK", Security: "wpapsk"},
 		{Name: "Missing WPA2 PSK", Security: "wpa2_personal"},
 		{Name: "Missing WPA3 PSK", Security: "wpa3_personal"},

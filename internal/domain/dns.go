@@ -25,9 +25,9 @@ type DNSAPI interface {
 	FetchOfficialObjects(ctx context.Context, path string) ([]map[string]any, error)
 }
 
-// DNSRecord is a normalized official DNS policy. Name and IP remain internal
-// compatibility aliases for existing human output and resolver behavior;
-// normalized JSON retains the official policy fields in snake_case.
+// DNSRecord is a normalized official DNS policy. Name repeats Domain for
+// lookups by name and is not part of the JSON, which keeps the official policy
+// fields in snake_case.
 type DNSRecord struct {
 	ID               string `json:"id"`
 	Type             string `json:"type"`
@@ -47,7 +47,6 @@ type DNSRecord struct {
 	Port             int    `json:"port,omitempty"`
 	Weight           int    `json:"weight,omitempty"`
 	Name             string `json:"-"`
-	IP               string `json:"-"`
 }
 
 const defaultDNSTTLSeconds = 300
@@ -96,40 +95,10 @@ func (r DNSRecord) MarshalJSON() ([]byte, error) {
 		out["server_domain"] = r.ServerDomain
 		out["ip_address"] = r.IPAddress
 	default:
-		addDNSNonzeroFields(out, r)
+		type plain DNSRecord // drops this method, so the struct tags apply
+		return json.Marshal(plain(r))
 	}
 	return json.Marshal(out)
-}
-
-func addDNSNonzeroFields(out map[string]any, r DNSRecord) {
-	strings := map[string]string{
-		"ipv4_address":       r.IPv4Address,
-		"ipv6_address":       r.IPv6Address,
-		"target_domain":      r.TargetDomain,
-		"mail_server_domain": r.MailServerDomain,
-		"text":               r.Text,
-		"server_domain":      r.ServerDomain,
-		"ip_address":         r.IPAddress,
-		"service":            r.Service,
-		"protocol":           r.Protocol,
-	}
-	for key, value := range strings {
-		if value != "" {
-			out[key] = value
-		}
-	}
-	if r.TTLSeconds != 0 {
-		out["ttl_seconds"] = r.TTLSeconds
-	}
-	if r.Priority != 0 {
-		out["priority"] = r.Priority
-	}
-	if r.Port != 0 {
-		out["port"] = r.Port
-	}
-	if r.Weight != 0 {
-		out["weight"] = r.Weight
-	}
 }
 
 // DNSResolver is per-network upstream/DHCP DNS servers.
@@ -583,7 +552,6 @@ func NormalizeDNSRecord(m map[string]any) DNSRecord {
 		Port:             intField(m, "port"),
 		Weight:           intField(m, "weight"),
 		Name:             domain,
-		IP:               ipv4Address,
 	}
 }
 
@@ -657,7 +625,6 @@ func expectedDNSCreateRecord(in DNSInput) (DNSRecord, error) {
 		Domain:           in.Name,
 		Name:             in.Name,
 		IPv4Address:      in.IP,
-		IP:               in.IP,
 		IPv6Address:      in.IPv6Address,
 		TargetDomain:     in.TargetDomain,
 		MailServerDomain: in.MailServerDomain,
@@ -716,7 +683,7 @@ func expectedDNSRecord(rec DNSRecord, in DNSInput) (DNSRecord, error) {
 	switch rec.Type {
 	case "A_RECORD":
 		if inputSetsIP(in) {
-			expected.IPv4Address, expected.IP = in.IP, in.IP
+			expected.IPv4Address = in.IP
 		}
 	case "AAAA_RECORD":
 		if inputSetsIPv6(in) {

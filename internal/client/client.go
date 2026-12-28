@@ -32,7 +32,6 @@ type Client struct {
 	http       *http.Client
 	baseURL    string
 	apiKey     string
-	store      authstore.Store
 	authMethod string
 	authMu     sync.Mutex
 
@@ -90,7 +89,7 @@ func NewWithStore(cfg config.Config, store authstore.Store) (*Client, error) {
 	}
 	apiKey := os.Getenv("UNIFI_API_KEY")
 	if apiKey != "" {
-		return newClient(cfg, apiKey, "environment_api_key", store)
+		return newClient(cfg, apiKey, "environment_api_key")
 	}
 	apiKey, found, err := store.Load(cfg.BaseURL())
 	if err != nil {
@@ -100,9 +99,9 @@ func NewWithStore(cfg config.Config, store authstore.Store) (*Client, error) {
 		)
 	}
 	if !found {
-		return newClient(cfg, "", "", store)
+		return newClient(cfg, "", "")
 	}
-	return newClient(cfg, apiKey, "saved_api_key", store)
+	return newClient(cfg, apiKey, "saved_api_key")
 }
 
 func NewWithAPIKey(cfg config.Config, apiKey, method string) (*Client, error) {
@@ -111,7 +110,7 @@ func NewWithAPIKey(cfg config.Config, apiKey, method string) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	return newClient(cfg, apiKey, method, nil)
+	return newClient(cfg, apiKey, method)
 }
 
 func validatedConfig(cfg config.Config) (config.Config, error) {
@@ -124,7 +123,7 @@ func validatedConfig(cfg config.Config) (config.Config, error) {
 	return cfg, nil
 }
 
-func newClient(cfg config.Config, apiKey, method string, store authstore.Store) (*Client, error) {
+func newClient(cfg config.Config, apiKey, method string) (*Client, error) {
 	tlsConfig := &tls.Config{
 		// Local controllers may require either a custom CA or explicit insecure mode.
 		InsecureSkipVerify: cfg.Insecure, //nolint:gosec
@@ -151,7 +150,6 @@ func newClient(cfg config.Config, apiKey, method string, store authstore.Store) 
 		cfg:        cfg,
 		baseURL:    cfg.BaseURL(),
 		apiKey:     apiKey,
-		store:      store,
 		authMethod: method,
 		http: &http.Client{
 			Timeout:       cfg.Timeout,
@@ -199,7 +197,7 @@ func escapeLegacySegment(value string) string {
 
 func isLegacyStaticRoute(part string) bool {
 	switch part {
-	case PathStatDevice, PathStatSta, PathStatHealth, PathCmdDevMgr, PathCmdStaMgr,
+	case PathStatDevice, PathStatSta, PathCmdDevMgr, PathCmdStaMgr,
 		PathRestDevice, PathRestNetwork, PathRestUser:
 		return true
 	default:

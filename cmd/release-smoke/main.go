@@ -84,7 +84,6 @@ func (t target) executableName() string {
 }
 
 func main() {
-	var describe bool
 	var all bool
 	var native bool
 	var artifacts string
@@ -97,7 +96,6 @@ func main() {
 	var extractBundlePath string
 	var bundleKind string
 	var destination string
-	flag.BoolVar(&describe, "describe", false, "print the target and smoke-command contract")
 	flag.BoolVar(&all, "all", false, "cross-build and structurally verify all release targets")
 	flag.BoolVar(&native, "native", false, "build and execute the current native release target")
 	flag.StringVar(&artifacts, "artifacts", "", "verify an existing GoReleaser dist directory")
@@ -113,13 +111,13 @@ func main() {
 	flag.Parse()
 
 	selected := 0
-	for _, enabled := range []bool{describe, all, native, artifacts != "", binary != "", writeSourceManifest != "", extractBundlePath != ""} {
+	for _, enabled := range []bool{all, native, artifacts != "", binary != "", writeSourceManifest != "", extractBundlePath != ""} {
 		if enabled {
 			selected++
 		}
 	}
 	if selected != 1 || flag.NArg() != 0 {
-		fmt.Fprintln(os.Stderr, "choose exactly one of --describe, --all, --native, --binary FILE, --artifacts DIR, --write-source-manifest FILE, or --extract-bundle FILE")
+		fmt.Fprintln(os.Stderr, "choose exactly one of --all, --native, --binary FILE, --artifacts DIR, --write-source-manifest FILE, or --extract-bundle FILE")
 		os.Exit(2)
 	}
 	if artifacts != "" && (expectedVersion == "" || expectedCommit == "" || trustedBinaries == "" || trustedSourceManifest == "") {
@@ -141,11 +139,6 @@ func main() {
 	if extractBundlePath == "" && (bundleKind != "" || destination != "") {
 		fmt.Fprintln(os.Stderr, "--bundle-kind and --destination require --extract-bundle")
 		os.Exit(2)
-	}
-
-	if describe {
-		describeContract(os.Stdout)
-		return
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
@@ -326,14 +319,6 @@ func validateBundlePath(raw string) (string, error) {
 		return "", fmt.Errorf("unsafe bundle path %q", raw)
 	}
 	return name, nil
-}
-
-func describeContract(w io.Writer) {
-	for _, target := range targets {
-		fmt.Fprintln(w, target)
-	}
-	fmt.Fprintln(w, "native commands: --version | version --json | --help | --config configs/config.example.yaml --json config show")
-	fmt.Fprintln(w, "all-target policy: every archived executable must equal its independently cross-built trusted binary; only the native trusted binary is executed")
 }
 
 func buildAndVerify(ctx context.Context, buildAll bool) error {

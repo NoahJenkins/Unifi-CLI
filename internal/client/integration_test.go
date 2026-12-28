@@ -374,7 +374,7 @@ func TestDoOfficialDecodesFullEnvelopeWhileDecodeDataRemainsLegacy(t *testing.T)
 	if err != nil {
 		t.Fatalf("NewWithAPIKey: %v", err)
 	}
-	var page client.OfficialPage[officialFixtureResource]
+	var page struct{ Offset, Count, TotalCount int }
 	if err := c.DoOfficial(context.Background(), http.MethodGet, "/proxy/network/integration/v1/resources", nil, &page); err != nil {
 		t.Fatalf("DoOfficial: %v", err)
 	}

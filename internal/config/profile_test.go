@@ -204,16 +204,10 @@ func TestResolveSelectionUsesDefaultWithoutMarker(t *testing.T) {
 }
 
 func TestNewProfileStoreDefaultsToHomeConfigDirectory(t *testing.T) {
-	explicitHome := t.TempDir()
-	store := config.NewProfileStore(config.ProfileOptions{HomeDir: explicitHome})
-	if got, want := store.DefaultConfigPath(), filepath.Join(explicitHome, ".config", "unifi-cli", "config.yaml"); got != want {
-		t.Fatalf("DefaultConfigPath() = %q, want %q", got, want)
-	}
-
 	userHome := t.TempDir()
 	t.Setenv("HOME", userHome)
 	t.Setenv("USERPROFILE", userHome)
-	store = config.NewProfileStore(config.ProfileOptions{})
+	store := config.NewProfileStore(config.ProfileOptions{})
 	if got, want := store.MarkerPath(), filepath.Join(userHome, ".config", "unifi-cli", "current-profile"); got != want {
 		t.Fatalf("MarkerPath() = %q, want %q", got, want)
 	}

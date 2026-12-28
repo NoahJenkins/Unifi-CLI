@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"github.com/noahjenkins/unifi-cli/internal/apperr"
-	"github.com/noahjenkins/unifi-cli/internal/client"
 	"github.com/noahjenkins/unifi-cli/internal/domain"
 )
 
@@ -91,7 +90,7 @@ func officialDNSFixture(t *testing.T) []map[string]any {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var page client.OfficialPage[map[string]any]
+	var page struct{ Data []map[string]any }
 	if err := json.Unmarshal(body, &page); err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +110,7 @@ func TestDNSListUsesOfficialCollectionFetcherAndPreservesAllPolicyFields(t *test
 		t.Fatalf("records = %d, want 7", len(records))
 	}
 	want := []domain.DNSRecord{
-		{ID: "10000000-0000-4000-8000-000000000001", Type: "A_RECORD", Domain: "a.example.test", Enabled: true, IPv4Address: "192.0.2.10", TTLSeconds: 300, Name: "a.example.test", IP: "192.0.2.10"},
+		{ID: "10000000-0000-4000-8000-000000000001", Type: "A_RECORD", Domain: "a.example.test", Enabled: true, IPv4Address: "192.0.2.10", TTLSeconds: 300, Name: "a.example.test"},
 		{ID: "10000000-0000-4000-8000-000000000002", Type: "AAAA_RECORD", Domain: "aaaa.example.test", Enabled: true, IPv6Address: "2001:db8::10", TTLSeconds: 600, Name: "aaaa.example.test"},
 		{ID: "10000000-0000-4000-8000-000000000003", Type: "CNAME_RECORD", Domain: "alias.example.test", Enabled: true, TargetDomain: "target.example.test", TTLSeconds: 900, Name: "alias.example.test"},
 		{ID: "10000000-0000-4000-8000-000000000004", Type: "MX_RECORD", Domain: "example.test", Enabled: true, MailServerDomain: "mail.example.test", TTLSeconds: 1200, Priority: 10, Name: "example.test"},

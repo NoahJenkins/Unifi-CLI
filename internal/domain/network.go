@@ -50,8 +50,6 @@ type NetworkInput struct {
 	SetDeviceID                     bool
 	Subnet                          string
 	SetSubnet                       bool
-	DHCPEnabled                     bool
-	SetDHCPEnabled                  bool
 	DHCPMode                        string
 	SetDHCPMode                     bool
 	DHCPRangeStart                  string
@@ -428,10 +426,7 @@ func (s *NetworkService) prepareOfficialUpdate(ctx context.Context, query string
 	if in.SetMDNSForwardingEnabled {
 		body["mdnsForwardingEnabled"] = in.MDNSForwardingEnabled
 	}
-	if in.SetDHCPEnabled && in.SetDHCPMode {
-		return networkDocument{}, nil, apperr.New(apperr.ValidationFailed, "use DHCP mode instead of DHCP enabled when both are specified")
-	}
-	if in.SetDHCPEnabled || in.SetDHCPMode || inputSetsNetworkDHCPDetails(in) || inputSetsNetworkSubnet(in) {
+	if in.SetDHCPMode || inputSetsNetworkDHCPDetails(in) || inputSetsNetworkSubnet(in) {
 		updatedIPv4, err := updateOfficialNetworkDHCP(ipv4, currentManagement, in)
 		if err != nil {
 			return networkDocument{}, nil, err
@@ -496,15 +491,6 @@ func updateOfficialNetworkDHCP(ipv4 map[string]any, management string, in Networ
 	}
 	prefix := netip.PrefixFrom(host, prefixLength)
 	dhcp, _ := ipv4["dhcpConfiguration"].(map[string]any)
-	if in.SetDHCPEnabled {
-		if !in.DHCPEnabled {
-			delete(ipv4, "dhcpConfiguration")
-			return ipv4, nil
-		}
-		if dhcp == nil {
-			return nil, apperr.New(apperr.ValidationFailed, "enabling DHCP requires an explicit mode and complete target-mode fields")
-		}
-	}
 	if in.SetDHCPMode {
 		mode := strings.ToLower(strings.TrimSpace(in.DHCPMode))
 		if mode == "none" {
@@ -719,7 +705,7 @@ func officialNetworkCreateBody(in NetworkInput) (map[string]any, error) {
 func officialNetworkCreateDHCP(in NetworkInput, management string, prefix netip.Prefix) (map[string]any, error) {
 	mode := strings.ToLower(strings.TrimSpace(in.DHCPMode))
 	if !in.SetDHCPMode {
-		if in.DHCPEnabled || inputSetsNetworkDHCPDetails(in) {
+		if inputSetsNetworkDHCPDetails(in) {
 			return nil, apperr.New(apperr.ValidationFailed, "DHCP fields require --dhcp-mode; a DHCP range is never inferred")
 		}
 		return nil, nil
@@ -934,7 +920,7 @@ func validateNetworkCreate(in NetworkInput) error {
 
 func validateNetworkUpdate(in NetworkInput) error {
 	if !inputSetsNetworkName(in) && !inputSetsNetworkPurpose(in) && !in.SetEnabled && in.VLAN == nil && !in.SetDeviceID &&
-		!inputSetsNetworkSubnet(in) && !in.SetDHCPEnabled && !in.SetDHCPMode && !inputSetsNetworkDHCPDetails(in) &&
+		!inputSetsNetworkSubnet(in) && !in.SetDHCPMode && !inputSetsNetworkDHCPDetails(in) &&
 		!inputSetsNetworkDomain(in) && !in.ClearDomainName && !in.SetMDNSForwardingEnabled {
 		return apperr.New(apperr.ValidationFailed, "network update requires at least one changed field")
 	}
@@ -982,5 +968,5 @@ func inputSetsNetworkDHCPServerFields(in NetworkInput) bool {
 }
 
 func inputSetsOfficialNetworkManagedField(in NetworkInput) bool {
-	return inputSetsNetworkSubnet(in) || in.SetDeviceID || in.SetDHCPEnabled || in.SetDHCPMode || inputSetsNetworkDHCPDetails(in)
+	return inputSetsNetworkSubnet(in) || in.SetDeviceID || in.SetDHCPMode || inputSetsNetworkDHCPDetails(in)
 }
