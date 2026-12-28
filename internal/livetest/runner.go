@@ -184,23 +184,15 @@ type Runner struct {
 }
 
 func (r Runner) Run(ctx context.Context) (Report, error) {
-	now := r.Now
-	if now == nil {
-		now = time.Now
-	}
 	commands := r.Commands
 	if len(commands) == 0 {
 		commands = ReadOnlyCommands()
 	}
-	executor := r.Executor
-	if executor == nil {
-		executor = OSExecutor{}
-	}
 
-	report := Report{StartedAt: now(), Results: make([]Result, 0, len(commands)*2)}
+	report := Report{StartedAt: r.Now(), Results: make([]Result, 0, len(commands)*2)}
 	var failures []error
 	for _, command := range commands {
-		result, items, ok := r.runCommand(ctx, now, executor, command)
+		result, items, ok := r.runCommand(ctx, command)
 		report.Results = append(report.Results, result)
 		if !ok {
 			failures = append(failures, fmt.Errorf("%s failed", command.Name))
@@ -222,7 +214,7 @@ func (r Runner) Run(ctx context.Context) (Report, error) {
 			failures = append(failures, fmt.Errorf("%s failed", command.GetFrom.Command.Name))
 			continue
 		}
-		getResult, _, getOK := r.runCommand(ctx, now, executor, getCommand)
+		getResult, _, getOK := r.runCommand(ctx, getCommand)
 		report.Results = append(report.Results, getResult)
 		if !getOK {
 			failures = append(failures, fmt.Errorf("%s failed", getCommand.Name))
@@ -231,16 +223,16 @@ func (r Runner) Run(ctx context.Context) (Report, error) {
 	return report, errors.Join(failures...)
 }
 
-func (r Runner) runCommand(ctx context.Context, now func() time.Time, executor Executor, command Command) (result Result, items []map[string]any, ok bool) {
-	started := now()
+func (r Runner) runCommand(ctx context.Context, command Command) (result Result, items []map[string]any, ok bool) {
+	started := r.Now()
 	result = Result{Command: command.Name, Status: Fail}
-	defer func() { result.DurationMS = now().Sub(started).Milliseconds() }()
+	defer func() { result.DurationMS = r.Now().Sub(started).Milliseconds() }()
 
 	args, err := safeCommandArgs(command)
 	if err != nil {
 		return result, nil, false
 	}
-	stdout, _, exitCode, err := executor.Run(ctx, r.Binary, args...)
+	stdout, _, exitCode, err := r.Executor.Run(ctx, r.Binary, args...)
 	if err != nil || exitCode != 0 {
 		result.ExitCode = &exitCode
 		return result, nil, false
@@ -307,11 +299,7 @@ func WriteReport(dir string, report Report) (string, error) {
 	if err := privatefile.EnsureDir(dir); err != nil {
 		return "", err
 	}
-	startedAt := report.StartedAt
-	if startedAt.IsZero() {
-		startedAt = time.Now()
-	}
-	base := "read-only-" + startedAt.UTC().Format("20060102T150405.000000000Z")
+	base := "read-only-" + report.StartedAt.UTC().Format("20060102T150405.000000000Z")
 	var (
 		file *os.File
 		path string
@@ -351,7 +339,7 @@ func WriteReport(dir string, report Report) (string, error) {
 	output := struct {
 		StartedAt time.Time      `json:"started_at"`
 		Results   []outputResult `json:"results"`
-	}{StartedAt: startedAt.UTC(), Results: make([]outputResult, 0, len(report.Results))}
+	}{StartedAt: report.StartedAt.UTC(), Results: make([]outputResult, 0, len(report.Results))}
 	for _, result := range report.Results {
 		output.Results = append(output.Results, outputResult{
 			Command: result.Command, Status: result.Status, Summary: reportSummary(result.Status), DurationMS: result.DurationMS,
