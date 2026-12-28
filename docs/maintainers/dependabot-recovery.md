@@ -37,7 +37,7 @@ path. Its scripts (`.github/scripts/`), agent prompts and validator image
 (`.github/opencode/`), the `Copilot runtime check` workflow, and the
 `Dependabot policy tests` CI job were removed in #64. No workflow ran that
 code after the auto-merge workflow replaced it in #53. Its design history
-stays in git history and `docs/superpowers/`.
+stays in git history.
 
 ## Retired GitHub configuration
 
