@@ -48,15 +48,9 @@ func NewClientService(api ClientAPI) *ClientService {
 }
 
 func (s *ClientService) List(ctx context.Context) ([]Client, error) {
-	raw, official, err := fetchOfficialSite(s.api, ctx, "clients")
+	raw, err := fetchOfficialSite(s.api, ctx, "clients")
 	if err != nil {
 		return nil, err
-	}
-	if !official {
-		path := s.api.SitePath(client.PathStatSta)
-		if err := s.api.Do(ctx, http.MethodGet, path, nil, &raw); err != nil {
-			return nil, err
-		}
 	}
 	out := make([]Client, 0, len(raw))
 	for _, m := range raw {
@@ -96,12 +90,9 @@ func (s *ClientService) getLegacy(ctx context.Context, id string) (Client, error
 	if !looksLikeUUID(id) {
 		return resolve.One(items, id)
 	}
-	raw, official, err := fetchOfficialSite(s.api, ctx, "clients")
+	raw, err := fetchOfficialSite(s.api, ctx, "clients")
 	if err != nil {
 		return Client{}, err
-	}
-	if !official {
-		return resolve.One(items, id)
 	}
 	officialItems := make([]Client, 0, len(raw))
 	for _, item := range raw {

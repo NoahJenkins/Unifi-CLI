@@ -131,26 +131,28 @@ func officialOperationContext(ctx context.Context) (context.Context, context.Can
 	return context.WithTimeout(ctx, officialDetailOperationTimeout)
 }
 
-func fetchOfficialGlobal(api any, ctx context.Context, parts ...string) ([]map[string]any, bool, error) {
+func fetchOfficialGlobal(api any, ctx context.Context, parts ...string) ([]map[string]any, error) {
 	fetcher, ok := api.(officialCollectionAPI)
 	if !ok {
-		return nil, false, nil
+		return nil, errOfficialCollectionUnavailable()
 	}
-	items, err := fetcher.FetchOfficialObjects(ctx, client.OfficialPath(parts...))
-	return items, true, err
+	return fetcher.FetchOfficialObjects(ctx, client.OfficialPath(parts...))
 }
 
-func fetchOfficialSite(api any, ctx context.Context, parts ...string) ([]map[string]any, bool, error) {
+func fetchOfficialSite(api any, ctx context.Context, parts ...string) ([]map[string]any, error) {
 	fetcher, ok := api.(officialSiteCollectionAPI)
 	if !ok {
-		return nil, false, nil
+		return nil, errOfficialCollectionUnavailable()
 	}
 	path, err := fetcher.IntegrationSitePath(ctx, parts...)
 	if err != nil {
-		return nil, true, err
+		return nil, err
 	}
-	items, err := fetcher.FetchOfficialObjects(ctx, path)
-	return items, true, err
+	return fetcher.FetchOfficialObjects(ctx, path)
+}
+
+func errOfficialCollectionUnavailable() error {
+	return apperr.New(apperr.Internal, "official collection transport is unavailable")
 }
 
 func fetchOfficialSiteDetail(api any, ctx context.Context, id string, parts ...string) (map[string]any, error) {
@@ -293,12 +295,6 @@ sendJobs:
 		return nil, err
 	}
 	return results, nil
-}
-
-func supportsOfficialDetails(api any) bool {
-	_, collectionOK := api.(officialSiteCollectionAPI)
-	_, detailOK := api.(officialDetailAPI)
-	return collectionOK && detailOK
 }
 
 func requireOfficialMutationAPI(api any) (officialMutationAPI, error) {

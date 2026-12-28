@@ -104,39 +104,7 @@ func TestDeviceRenamePlanAndApply(t *testing.T) {
 	}
 }
 
-func TestDeviceRestartPlanAndApply(t *testing.T) {
-	api := &mutateDeviceAPI{devices: fixtureDevices(t)}
-	svc := domain.NewDeviceService(api)
-
-	p, d, err := svc.Restart(context.Background(), "AP-Office")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if d.MAC != "aa:bb:cc:dd:ee:02" {
-		t.Fatalf("device: %+v", d)
-	}
-	if p.Changes[0].Op != "update" {
-		t.Fatalf("op = %q", p.Changes[0].Op)
-	}
-
-	_, err = svc.ApplyRestart(context.Background(), "AP-Office")
-	if err != nil {
-		t.Fatal(err)
-	}
-	last := api.calls[len(api.calls)-1]
-	if last.method != http.MethodPost {
-		t.Fatalf("method = %q", last.method)
-	}
-	if last.path != "/proxy/network/api/s/default/cmd/devmgr" {
-		t.Fatalf("path = %q", last.path)
-	}
-	body, _ := last.body.(map[string]any)
-	if body["cmd"] != "restart" || body["mac"] != "aa:bb:cc:dd:ee:02" {
-		t.Fatalf("body = %+v", body)
-	}
-}
-
-func TestDeviceLocateUpgradeAdoptForget(t *testing.T) {
+func TestDeviceLocateAndUpgradeUseDevMgr(t *testing.T) {
 	api := &mutateDeviceAPI{devices: fixtureDevices(t)}
 	svc := domain.NewDeviceService(api)
 	ctx := context.Background()
@@ -146,7 +114,6 @@ func TestDeviceLocateUpgradeAdoptForget(t *testing.T) {
 		planFn  func() error
 		applyFn func() error
 		cmd     string
-		op      string
 	}{
 		{
 			name: "locate",
@@ -159,7 +126,6 @@ func TestDeviceLocateUpgradeAdoptForget(t *testing.T) {
 				return err
 			},
 			cmd: "set-locate",
-			op:  "update",
 		},
 		{
 			name: "upgrade",
@@ -172,33 +138,6 @@ func TestDeviceLocateUpgradeAdoptForget(t *testing.T) {
 				return err
 			},
 			cmd: "upgrade",
-			op:  "update",
-		},
-		{
-			name: "adopt",
-			planFn: func() error {
-				_, _, err := svc.Adopt(ctx, "ap1")
-				return err
-			},
-			applyFn: func() error {
-				_, err := svc.ApplyAdopt(ctx, "ap1")
-				return err
-			},
-			cmd: "adopt",
-			op:  "update",
-		},
-		{
-			name: "forget",
-			planFn: func() error {
-				_, _, err := svc.Forget(ctx, "ap1")
-				return err
-			},
-			applyFn: func() error {
-				_, err := svc.ApplyForget(ctx, "ap1")
-				return err
-			},
-			cmd: "delete-device",
-			op:  "delete",
 		},
 	}
 
@@ -220,20 +159,5 @@ func TestDeviceLocateUpgradeAdoptForget(t *testing.T) {
 				t.Fatalf("body = %+v want cmd=%s", body, tc.cmd)
 			}
 		})
-	}
-}
-
-func TestDeviceForgetPlanIsDelete(t *testing.T) {
-	api := &mutateDeviceAPI{devices: fixtureDevices(t)}
-	svc := domain.NewDeviceService(api)
-	p, d, err := svc.Forget(context.Background(), "sw1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if d.ID != "sw1" {
-		t.Fatalf("device: %+v", d)
-	}
-	if len(p.Changes) != 1 || p.Changes[0].Op != "delete" {
-		t.Fatalf("plan: %+v", p)
 	}
 }

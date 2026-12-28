@@ -194,3 +194,41 @@ func TestOfficialWlanPasswordUpdatePlanMasksChangedSecret(t *testing.T) {
 		t.Fatalf("plan leaked changed password: %s", encoded)
 	}
 }
+
+func TestWlanCreatePlanMasksPassword(t *testing.T) {
+	const secret = "create-password-not-for-plan"
+	p, err := domain.NewWlanService(wlanMutationAPI()).Create(context.Background(), domain.WlanInput{Name: "Cameras", Security: "wpa2_personal", Password: secret})
+	if err != nil {
+		t.Fatal(err)
+	}
+	after := p.Changes[0].After.(map[string]any)
+	if p.Changes[0].Op != "create" || after["name"] != "Cameras" || after["password"] != "***" {
+		t.Fatalf("create plan = %#v", p.Changes[0])
+	}
+	encoded, err := json.Marshal(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(encoded), secret) {
+		t.Fatalf("plan leaked password: %s", encoded)
+	}
+}
+
+func TestWlanOpenToPersonalUpdateRequiresPassword(t *testing.T) {
+	ctx := context.Background()
+	doc := officialWlanDocument()
+	doc["securityConfiguration"] = map[string]any{"type": "OPEN"}
+	open := domain.NewWlanService(networklessWlanMutationAPI(doc))
+
+	_, _, err := open.Update(ctx, "Main", domain.WlanInput{Security: "wpa2_personal"})
+	if !apperr.Is(err, apperr.ValidationFailed) || !strings.Contains(err.Error(), "open WLAN") {
+		t.Fatalf("open-to-personal update error = %v", err)
+	}
+	if _, _, err := open.Update(ctx, "Main", domain.WlanInput{Security: "wpa2_personal", Password: "new-password"}); err != nil {
+		t.Fatalf("open-to-personal update with password: %v", err)
+	}
+	secured := domain.NewWlanService(wlanMutationAPI())
+	if _, _, err := secured.Update(ctx, "Main", domain.WlanInput{Name: "Renamed", Security: "wpa2_personal"}); err != nil {
+		t.Fatalf("secured update without password should keep the existing password: %v", err)
+	}
+}

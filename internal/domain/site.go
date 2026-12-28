@@ -2,9 +2,7 @@ package domain
 
 import (
 	"context"
-	"net/http"
 
-	"github.com/noahjenkins/unifi-cli/internal/client"
 	"github.com/noahjenkins/unifi-cli/internal/resolve"
 )
 
@@ -33,14 +31,9 @@ func NewSiteService(api SiteAPI) *SiteService {
 }
 
 func (s *SiteService) List(ctx context.Context) ([]Site, error) {
-	raw, official, err := fetchOfficialGlobal(s.api, ctx, "sites")
+	raw, err := fetchOfficialGlobal(s.api, ctx, "sites")
 	if err != nil {
 		return nil, err
-	}
-	if !official {
-		if err := s.api.Do(ctx, http.MethodGet, client.PathSelfSites, nil, &raw); err != nil {
-			return nil, err
-		}
 	}
 	out := make([]Site, 0, len(raw))
 	for _, m := range raw {

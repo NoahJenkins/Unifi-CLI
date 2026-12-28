@@ -8,7 +8,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/noahjenkins/unifi-cli/internal/apperr"
-	"github.com/noahjenkins/unifi-cli/internal/client"
 	"github.com/noahjenkins/unifi-cli/internal/plan"
 	"github.com/noahjenkins/unifi-cli/internal/resolve"
 )
@@ -87,15 +86,9 @@ func NewWlanService(api WlanAPI) *WlanService {
 }
 
 func (s *WlanService) List(ctx context.Context) ([]Wlan, error) {
-	raw, official, err := fetchOfficialSite(s.api, ctx, "wifi", "broadcasts")
+	raw, err := fetchOfficialSite(s.api, ctx, "wifi", "broadcasts")
 	if err != nil {
 		return nil, err
-	}
-	if !official {
-		path := s.api.SitePath(client.PathRestWlan)
-		if err := s.api.Do(ctx, http.MethodGet, path, nil, &raw); err != nil {
-			return nil, err
-		}
 	}
 	out := make([]Wlan, 0, len(raw))
 	for _, m := range raw {
@@ -113,7 +106,7 @@ func (s *WlanService) Get(ctx context.Context, id string) (Wlan, error) {
 	if err != nil {
 		return Wlan{}, err
 	}
-	if !supportsOfficialDetails(s.api) || !looksLikeUUID(overview.ID) {
+	if !looksLikeUUID(overview.ID) {
 		return overview, nil
 	}
 	detail, err := fetchOfficialSiteDetail(s.api, ctx, overview.ID, "wifi", "broadcasts")
@@ -121,43 +114,6 @@ func (s *WlanService) Get(ctx context.Context, id string) (Wlan, error) {
 		return Wlan{}, err
 	}
 	return NormalizeWlan(detail), nil
-}
-
-func (s *WlanService) listLegacy(ctx context.Context) ([]Wlan, error) {
-	var raw []map[string]any
-	if err := s.api.Do(ctx, http.MethodGet, s.api.SitePath(client.PathRestWlan), nil, &raw); err != nil {
-		return nil, err
-	}
-	out := make([]Wlan, 0, len(raw))
-	for _, item := range raw {
-		out = append(out, NormalizeWlan(item))
-	}
-	return out, nil
-}
-
-func (s *WlanService) getLegacy(ctx context.Context, id string) (Wlan, error) {
-	items, err := s.listLegacy(ctx)
-	if err != nil {
-		return Wlan{}, err
-	}
-	if item, ok := findExactID(items, id); ok {
-		return item, nil
-	}
-	if !looksLikeUUID(id) {
-		return resolve.One(items, id)
-	}
-	raw, official, err := fetchOfficialSite(s.api, ctx, "wifi", "broadcasts")
-	if err != nil {
-		return Wlan{}, err
-	}
-	if !official {
-		return resolve.One(items, id)
-	}
-	officialItems := make([]Wlan, 0, len(raw))
-	for _, item := range raw {
-		officialItems = append(officialItems, NormalizeWlan(item))
-	}
-	return resolveLegacyMutationTarget(items, officialItems, id, "WLAN", func(a, b Wlan) bool { return sameName(a, b) })
 }
 
 func (s *WlanService) Create(ctx context.Context, in WlanInput) (plan.Plan, error) {
@@ -177,60 +133,21 @@ func (s *WlanService) ApplyCreate(ctx context.Context, in WlanInput) (Wlan, erro
 	if err := validateWlanCreate(in); err != nil {
 		return Wlan{}, err
 	}
-	if supportsOfficialDetails(s.api) {
-		return s.applyOfficialCreate(ctx, in)
-	}
-	path := s.api.SitePath(client.PathRestWlan)
-	body := wlanInputBody(in)
-	var raw []map[string]any
-	if err := s.api.Do(ctx, http.MethodPost, path, body, &raw); err != nil {
-		return Wlan{}, err
-	}
-	if len(raw) > 0 {
-		return NormalizeWlan(raw[0]), nil
-	}
-	return Wlan{
-		Name:      in.Name,
-		Enabled:   true,
-		Security:  in.Security,
-		NetworkID: in.Network,
-		Band:      in.Band,
-		Guest:     in.Guest,
-	}, nil
+	return s.applyOfficialCreate(ctx, in)
 }
 
 func (s *WlanService) Update(ctx context.Context, id string, in WlanInput) (plan.Plan, Wlan, error) {
 	if err := validateWlanUpdate(in); err != nil {
 		return plan.Plan{}, Wlan{}, err
 	}
-	if supportsOfficialDetails(s.api) {
-		doc, body, err := s.prepareOfficialUpdate(ctx, id, in)
-		if err != nil {
-			return plan.Plan{}, Wlan{}, err
-		}
-		beforeSnapshot, afterSnapshot := officialWlanUpdateSnapshots(doc.wire, wlanResponseView(body, doc.wire), in)
-		p := plan.Update("wlan", doc.normalized.ID, doc.normalized.Name,
-			fmt.Sprintf("update wlan %s", doc.normalized.Name), beforeSnapshot, afterSnapshot)
-		return p, doc.normalized, nil
-	}
-	if inputSetsWlanBroadcastingAPs(in) {
-		return plan.Plan{}, Wlan{}, apperr.New(apperr.ValidationFailed, "broadcasting access-point selection requires the official API")
-	}
-	w, err := s.getLegacy(ctx, id)
+	doc, body, err := s.prepareOfficialUpdate(ctx, id, in)
 	if err != nil {
 		return plan.Plan{}, Wlan{}, err
 	}
-	if err := validateWlanSecurityTransition(w, in); err != nil {
-		return plan.Plan{}, Wlan{}, err
-	}
-	before := wlanSnapshot(w)
-	after := mergeWlanAfter(w, in)
-	p := plan.Update("wlan", w.ID, w.Name,
-		fmt.Sprintf("update wlan %s", w.Name),
-		before,
-		after,
-	)
-	return p, w, nil
+	beforeSnapshot, afterSnapshot := officialWlanUpdateSnapshots(doc.wire, wlanResponseView(body, doc.wire), in)
+	p := plan.Update("wlan", doc.normalized.ID, doc.normalized.Name,
+		fmt.Sprintf("update wlan %s", doc.normalized.Name), beforeSnapshot, afterSnapshot)
+	return p, doc.normalized, nil
 }
 
 func (s *WlanService) ApplyUpdate(ctx context.Context, id string, in WlanInput) (Wlan, error) {
@@ -245,46 +162,7 @@ func (s *WlanService) applyUpdate(ctx context.Context, id string, in WlanInput, 
 	if err := validateWlanUpdate(in); err != nil {
 		return Wlan{}, err
 	}
-	if supportsOfficialDetails(s.api) {
-		return s.applyOfficialUpdate(ctx, id, in, target)
-	}
-	if inputSetsWlanBroadcastingAPs(in) {
-		return Wlan{}, apperr.New(apperr.ValidationFailed, "broadcasting access-point selection requires the official API")
-	}
-	w, err := s.getLegacy(ctx, id)
-	if err != nil {
-		return Wlan{}, err
-	}
-	if err := validateWlanSecurityTransition(w, in); err != nil {
-		return Wlan{}, err
-	}
-	if target != nil {
-		p := plan.Update("wlan", w.ID, w.Name, fmt.Sprintf("update wlan %s", w.Name), wlanSnapshot(w), mergeWlanAfter(w, in))
-		if err := requirePreparedTarget(*target, p.Changes); err != nil {
-			return Wlan{}, err
-		}
-	}
-	path := s.api.SitePath(client.PathRestWlan, w.ID)
-	body := wlanInputBody(in)
-	if err := s.api.Do(ctx, http.MethodPut, path, body, nil); err != nil {
-		return Wlan{}, err
-	}
-	if inputSetsWlanName(in) {
-		w.Name = in.Name
-	}
-	if inputSetsWlanSecurity(in) {
-		w.Security = in.Security
-	}
-	if inputSetsWlanNetwork(in) {
-		w.NetworkID = in.Network
-	}
-	if inputSetsWlanBand(in) {
-		w.Band = in.Band
-	}
-	if in.SetGuest {
-		w.Guest = in.Guest
-	}
-	return w, nil
+	return s.applyOfficialUpdate(ctx, id, in, target)
 }
 
 func validateWlanSecurityTransition(current Wlan, in WlanInput) error {
@@ -301,93 +179,41 @@ func validateWlanSecurityTransition(current Wlan, in WlanInput) error {
 }
 
 func (s *WlanService) Delete(ctx context.Context, id string) (plan.Plan, Wlan, error) {
-	if supportsOfficialDetails(s.api) {
-		doc, err := s.resolveOfficialDocument(ctx, id)
-		if err != nil {
-			return plan.Plan{}, Wlan{}, err
-		}
-		p := plan.Delete("wlan", doc.normalized.ID, doc.normalized.Name,
-			fmt.Sprintf("delete wlan %s", doc.normalized.Name), wlanSnapshot(doc.normalized))
-		return p, doc.normalized, nil
-	}
-	w, err := s.getLegacy(ctx, id)
+	doc, err := s.resolveOfficialDocument(ctx, id)
 	if err != nil {
 		return plan.Plan{}, Wlan{}, err
 	}
-	p := plan.Delete("wlan", w.ID, w.Name,
-		fmt.Sprintf("delete wlan %s", w.Name),
-		wlanSnapshot(w),
-	)
-	return p, w, nil
+	p := plan.Delete("wlan", doc.normalized.ID, doc.normalized.Name,
+		fmt.Sprintf("delete wlan %s", doc.normalized.Name), wlanSnapshot(doc.normalized))
+	return p, doc.normalized, nil
 }
 
 func (s *WlanService) ApplyDelete(ctx context.Context, id string) (Wlan, error) {
-	return s.applyDelete(ctx, id, nil)
+	return s.applyOfficialDelete(ctx, id, nil)
 }
 
 func (s *WlanService) ApplyDeletePrepared(ctx context.Context, target plan.Target, id string) (Wlan, error) {
-	return s.applyDelete(ctx, id, &target)
-}
-
-func (s *WlanService) applyDelete(ctx context.Context, id string, target *plan.Target) (Wlan, error) {
-	if supportsOfficialDetails(s.api) {
-		return s.applyOfficialDelete(ctx, id, target)
-	}
-	w, err := s.getLegacy(ctx, id)
-	if err != nil {
-		return Wlan{}, err
-	}
-	if target != nil {
-		p := plan.Delete("wlan", w.ID, w.Name, fmt.Sprintf("delete wlan %s", w.Name), wlanSnapshot(w))
-		if err := requirePreparedTarget(*target, p.Changes); err != nil {
-			return Wlan{}, err
-		}
-	}
-	path := s.api.SitePath(client.PathRestWlan, w.ID)
-	if err := s.api.Do(ctx, http.MethodDelete, path, nil, nil); err != nil {
-		return Wlan{}, err
-	}
-	return w, nil
+	return s.applyOfficialDelete(ctx, id, &target)
 }
 
 func (s *WlanService) Enable(ctx context.Context, id string) (plan.Plan, Wlan, error) {
 	return s.setEnabledPlan(ctx, id, true)
 }
 
-func (s *WlanService) ApplyEnable(ctx context.Context, id string) (Wlan, error) {
-	return s.applySetEnabled(ctx, id, true, nil)
-}
-
 func (s *WlanService) ApplyEnablePrepared(ctx context.Context, target plan.Target, id string) (Wlan, error) {
-	return s.applySetEnabled(ctx, id, true, &target)
+	return s.applyUpdate(ctx, id, WlanInput{Enabled: true, SetEnabled: true}, &target)
 }
 
 func (s *WlanService) Disable(ctx context.Context, id string) (plan.Plan, Wlan, error) {
 	return s.setEnabledPlan(ctx, id, false)
 }
 
-func (s *WlanService) ApplyDisable(ctx context.Context, id string) (Wlan, error) {
-	return s.applySetEnabled(ctx, id, false, nil)
-}
-
 func (s *WlanService) ApplyDisablePrepared(ctx context.Context, target plan.Target, id string) (Wlan, error) {
-	return s.applySetEnabled(ctx, id, false, &target)
+	return s.applyUpdate(ctx, id, WlanInput{Enabled: false, SetEnabled: true}, &target)
 }
 
 func (s *WlanService) setEnabledPlan(ctx context.Context, id string, enabled bool) (plan.Plan, Wlan, error) {
-	if supportsOfficialDetails(s.api) {
-		p, w, err := s.Update(ctx, id, WlanInput{Enabled: enabled, SetEnabled: true})
-		if err != nil {
-			return plan.Plan{}, Wlan{}, err
-		}
-		action := "enable"
-		if !enabled {
-			action = "disable"
-		}
-		p.Summary = fmt.Sprintf("%s wlan %s", action, w.Name)
-		return p, w, nil
-	}
-	w, err := s.getLegacy(ctx, id)
+	p, w, err := s.Update(ctx, id, WlanInput{Enabled: enabled, SetEnabled: true})
 	if err != nil {
 		return plan.Plan{}, Wlan{}, err
 	}
@@ -395,53 +221,15 @@ func (s *WlanService) setEnabledPlan(ctx context.Context, id string, enabled boo
 	if !enabled {
 		action = "disable"
 	}
-	before := map[string]any{"enabled": w.Enabled}
-	after := map[string]any{"enabled": enabled}
-	p := plan.Update("wlan", w.ID, w.Name,
-		fmt.Sprintf("%s wlan %s", action, w.Name),
-		before,
-		after,
-	)
+	p.Summary = fmt.Sprintf("%s wlan %s", action, w.Name)
 	return p, w, nil
-}
-
-func (s *WlanService) applySetEnabled(ctx context.Context, id string, enabled bool, target *plan.Target) (Wlan, error) {
-	if supportsOfficialDetails(s.api) {
-		return s.applyUpdate(ctx, id, WlanInput{Enabled: enabled, SetEnabled: true}, target)
-	}
-	w, err := s.getLegacy(ctx, id)
-	if err != nil {
-		return Wlan{}, err
-	}
-	if target != nil {
-		action := "enable"
-		if !enabled {
-			action = "disable"
-		}
-		p := plan.Update("wlan", w.ID, w.Name, fmt.Sprintf("%s wlan %s", action, w.Name),
-			map[string]any{"enabled": w.Enabled}, map[string]any{"enabled": enabled})
-		if err := requirePreparedTarget(*target, p.Changes); err != nil {
-			return Wlan{}, err
-		}
-	}
-	path := s.api.SitePath(client.PathRestWlan, w.ID)
-	body := map[string]any{"enabled": enabled}
-	if err := s.api.Do(ctx, http.MethodPut, path, body, nil); err != nil {
-		return Wlan{}, err
-	}
-	w.Enabled = enabled
-	return w, nil
 }
 
 func NormalizeWlan(m map[string]any) Wlan {
 	w := Wlan{
-		ID:        strField(m, "_id", "id"),
-		Name:      strField(m, "name"),
-		Enabled:   boolField(m, "enabled"),
-		Security:  strField(m, "security"),
-		NetworkID: strField(m, "networkconf_id", "network_id"),
-		Band:      strField(m, "wlan_band", "band"),
-		Guest:     boolField(m, "is_guest"),
+		ID:      strField(m, "id"),
+		Name:    strField(m, "name"),
+		Enabled: boolField(m, "enabled"),
 	}
 	if security, ok := m["securityConfiguration"].(map[string]any); ok {
 		w.Security = strings.ToLower(strField(security, "type"))
@@ -459,12 +247,9 @@ func NormalizeWlan(m map[string]any) Wlan {
 }
 
 func (s *WlanService) resolveOfficialDocument(ctx context.Context, query string) (wlanDocument, error) {
-	raw, official, err := fetchOfficialSite(s.api, ctx, "wifi", "broadcasts")
+	raw, err := fetchOfficialSite(s.api, ctx, "wifi", "broadcasts")
 	if err != nil {
 		return wlanDocument{}, err
-	}
-	if !official {
-		return wlanDocument{}, apperr.New(apperr.Internal, "official WLAN transport is unavailable")
 	}
 	items := make([]Wlan, 0, len(raw))
 	for _, item := range raw {
@@ -1220,29 +1005,6 @@ func officialBand(frequencies []float64) string {
 	return strings.Join(labels, "+")
 }
 
-func wlanInputBody(in WlanInput) map[string]any {
-	body := map[string]any{}
-	if inputSetsWlanName(in) {
-		body["name"] = in.Name
-	}
-	if inputSetsWlanSecurity(in) {
-		body["security"] = in.Security
-	}
-	if inputSetsWlanNetwork(in) {
-		body["networkconf_id"] = in.Network
-	}
-	if inputSetsWlanPassword(in) {
-		body["x_passphrase"] = in.Password
-	}
-	if inputSetsWlanBand(in) {
-		body["wlan_band"] = in.Band
-	}
-	if in.SetGuest {
-		body["is_guest"] = in.Guest
-	}
-	return body
-}
-
 // wlanPlanAfter builds the dry-run after map; password is always masked as ***.
 func wlanPlanAfter(in WlanInput) map[string]any {
 	after := map[string]any{}
@@ -1385,29 +1147,6 @@ func appendWlanSecurityPlan(snapshot map[string]any, security map[string]any) {
 	if value := strField(security, "securityMode"); value != "" {
 		snapshot["wpa3_security_mode"] = strings.ToLower(strings.ReplaceAll(value, "_", "-"))
 	}
-}
-
-func mergeWlanAfter(w Wlan, in WlanInput) map[string]any {
-	after := wlanSnapshot(w)
-	if inputSetsWlanName(in) {
-		after["name"] = in.Name
-	}
-	if inputSetsWlanSecurity(in) {
-		after["security"] = in.Security
-	}
-	if inputSetsWlanNetwork(in) {
-		after["network_id"] = in.Network
-	}
-	if inputSetsWlanPassword(in) {
-		after["password"] = "***"
-	}
-	if inputSetsWlanBand(in) {
-		after["band"] = in.Band
-	}
-	if in.SetGuest {
-		after["guest"] = in.Guest
-	}
-	return after
 }
 
 func validateWlanCreate(in WlanInput) error {

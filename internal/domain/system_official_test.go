@@ -75,6 +75,36 @@ func TestSystemHealthIncludesOfficialApplicationVersionAndAdoptedDeviceStatus(t 
 	}
 }
 
+func TestSystemHealthStatusFollowsDeviceState(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		states []string
+		want   string
+	}{
+		{name: "no devices", want: "ok"},
+		{name: "all connected", states: []string{"ONLINE", "ONLINE"}, want: "ok"},
+		{name: "none connected", states: []string{"OFFLINE", "OFFLINE"}, want: "error"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			devices := make([]map[string]any, len(tt.states))
+			for i, state := range tt.states {
+				devices[i] = map[string]any{"id": fanoutTestUUID(i + 1), "macAddress": "aa:bb:cc:dd:ee:01", "state": state}
+			}
+			api := &systemOfficialAPI{
+				info:        map[string]any{"applicationVersion": "10.4.57"},
+				collections: map[string][]map[string]any{client.OfficialPath("sites", officialSiteID, "devices"): devices},
+			}
+			h, err := domain.NewSystemService(api).Health(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if h.Status != tt.want || h.DeviceTotal != len(tt.states) {
+				t.Fatalf("health = %+v, want status %q", h, tt.want)
+			}
+		})
+	}
+}
+
 func TestSystemHealthRejectsMissingOrInvalidOfficialApplicationVersion(t *testing.T) {
 	for _, tt := range []struct {
 		name string

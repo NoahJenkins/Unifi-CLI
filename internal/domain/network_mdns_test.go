@@ -147,24 +147,6 @@ func TestNetworkMDNSForwardingUpdateRejectsUnsupportedRequestsWithoutWrite(t *te
 	}
 }
 
-func TestNetworkMDNSForwardingRequiresOfficialNetworkAPI(t *testing.T) {
-	api := newFixedIPAPI()
-	in := domain.NetworkInput{MDNSForwardingEnabled: true, SetMDNSForwardingEnabled: true}
-	_, _, err := domain.NewNetworkService(api).Update(context.Background(), "network-1", in)
-	if !apperr.Is(err, apperr.ValidationFailed) || !strings.Contains(err.Error(), "official") {
-		t.Fatalf("plan error = %v, want official API requirement", err)
-	}
-	_, err = domain.NewNetworkService(api).ApplyUpdate(context.Background(), "network-1", in)
-	if !apperr.Is(err, apperr.ValidationFailed) {
-		t.Fatalf("apply error = %v, want validation_failed", err)
-	}
-	for _, call := range api.calls {
-		if call.method != http.MethodGet {
-			t.Fatalf("legacy mDNS request wrote: %+v", call)
-		}
-	}
-}
-
 func TestNetworkMDNSForwardingVerificationFailsClosedWithoutRetry(t *testing.T) {
 	tests := []struct {
 		name   string

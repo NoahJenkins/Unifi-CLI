@@ -1,15 +1,11 @@
 package domain_test
 
 import (
-	"context"
-	"encoding/json"
-	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
 	"testing"
 
-	"github.com/noahjenkins/unifi-cli/internal/apperr"
 	"github.com/noahjenkins/unifi-cli/internal/client"
 	"github.com/noahjenkins/unifi-cli/internal/domain"
 )
@@ -72,88 +68,5 @@ func TestNormalizeClient(t *testing.T) {
 	}
 	if c2.ESSID != "Guest" {
 		t.Fatalf("essid = %q", c2.ESSID)
-	}
-}
-
-type fakeClientAPI struct {
-	sta    []map[string]any
-	path   string
-	method string
-	err    error
-}
-
-func (f *fakeClientAPI) Do(ctx context.Context, method, path string, in, out any) error {
-	f.method = method
-	f.path = path
-	if f.err != nil {
-		return f.err
-	}
-	b, err := json.Marshal(f.sta)
-	if err != nil {
-		return err
-	}
-	return json.Unmarshal(b, out)
-}
-
-func (f *fakeClientAPI) SitePath(parts ...string) string {
-	p := "/proxy/network/api/s/default"
-	for _, part := range parts {
-		p += "/" + part
-	}
-	return p
-}
-
-func TestClientServiceList(t *testing.T) {
-	api := &fakeClientAPI{sta: fixtureSta(t)}
-	svc := domain.NewClientService(api)
-	got, err := svc.List(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if api.method != http.MethodGet {
-		t.Fatalf("method = %q", api.method)
-	}
-	if api.path != "/proxy/network/api/s/default/stat/sta" {
-		t.Fatalf("path = %q", api.path)
-	}
-	if len(got) != 3 {
-		t.Fatalf("len = %d", len(got))
-	}
-	if got[0].ID != "sta1" || got[1].MAC != "11:22:33:44:55:02" {
-		t.Fatalf("list: %+v", got)
-	}
-}
-
-func TestClientServiceGet(t *testing.T) {
-	api := &fakeClientAPI{sta: fixtureSta(t)}
-	svc := domain.NewClientService(api)
-
-	byID, err := svc.Get(context.Background(), "sta1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if byID.Name != "example-laptop" {
-		t.Fatalf("by id: %+v", byID)
-	}
-
-	byMAC, err := svc.Get(context.Background(), "11-22-33-44-55-02")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if byMAC.ID != "sta2" {
-		t.Fatalf("by mac: %+v", byMAC)
-	}
-
-	byName, err := svc.Get(context.Background(), "example-laptop")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if byName.ID != "sta1" {
-		t.Fatalf("by name: %+v", byName)
-	}
-
-	_, err = svc.Get(context.Background(), "missing")
-	if !apperr.Is(err, apperr.NotFound) {
-		t.Fatalf("missing err = %v", err)
 	}
 }

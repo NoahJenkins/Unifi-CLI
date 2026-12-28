@@ -196,7 +196,7 @@ func escapeLegacySegment(value string) string {
 func isLegacyStaticRoute(part string) bool {
 	switch part {
 	case PathStatDevice, PathStatSta, PathStatHealth, PathCmdDevMgr, PathCmdStaMgr,
-		PathRestDevice, PathRestNetwork, PathRestWlan, PathRestUser:
+		PathRestDevice, PathRestNetwork, PathRestUser:
 		return true
 	default:
 		return false

@@ -2,6 +2,7 @@ package domain_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/noahjenkins/unifi-cli/internal/apperr"
@@ -10,30 +11,32 @@ import (
 
 func TestNetworkInputValidation(t *testing.T) {
 	ctx := context.Background()
-	svc := domain.NewNetworkService(&fakeNetworkAPI{networks: fixtureNetworks(t)})
+	svc := domain.NewNetworkService(networkMutationAPI())
 
-	invalidCreates := []domain.NetworkInput{
-		{Name: "", Purpose: "corporate"},
-		{Name: "Bad VLAN", Purpose: "corporate", VLAN: intPtr(0)},
-		{Name: "Bad VLAN", Purpose: "corporate", VLAN: intPtr(4095)},
-		{Name: "Bad CIDR", Purpose: "corporate", Subnet: "192.0.2.1/33"},
-		{Name: "Bad purpose", Purpose: "unsupported"},
-		{Name: "Bad domain", Purpose: "corporate", DomainName: "bad_name"},
-	}
-	for _, input := range invalidCreates {
-		if _, err := svc.Create(ctx, input); !apperr.Is(err, apperr.ValidationFailed) {
-			t.Errorf("Create(%+v) error = %v, want validation_failed", input, err)
+	for _, tt := range []struct {
+		in   domain.NetworkInput
+		want string
+	}{
+		{in: domain.NetworkInput{Name: "", Purpose: "gateway"}, want: "network name"},
+		{in: domain.NetworkInput{Name: "Bad VLAN", Purpose: "gateway", VLAN: intPtr(0)}, want: "VLAN"},
+		{in: domain.NetworkInput{Name: "Bad VLAN", Purpose: "gateway", VLAN: intPtr(4095)}, want: "VLAN"},
+		{in: domain.NetworkInput{Name: "Bad CIDR", Purpose: "gateway", VLAN: intPtr(30), Subnet: "192.0.2.1/33"}, want: "network subnet"},
+		{in: domain.NetworkInput{Name: "Bad purpose", Purpose: "unsupported"}, want: "network purpose"},
+		{in: domain.NetworkInput{Name: "Bad domain", Purpose: "gateway", VLAN: intPtr(30), DomainName: "bad_name"}, want: "DNS labels"},
+	} {
+		if _, err := svc.Create(ctx, tt.in); !apperr.Is(err, apperr.ValidationFailed) || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("Create(%+v) error = %v, want validation_failed about %q", tt.in, err, tt.want)
 		}
 	}
 
-	if _, _, err := svc.Update(ctx, "net2", domain.NetworkInput{}); !apperr.Is(err, apperr.ValidationFailed) {
+	if _, _, err := svc.Update(ctx, "LAN", domain.NetworkInput{}); !apperr.Is(err, apperr.ValidationFailed) {
 		t.Fatalf("zero-field network update error = %v", err)
 	}
 }
 
 func TestWlanInputValidation(t *testing.T) {
 	ctx := context.Background()
-	svc := domain.NewWlanService(&fakeWlanAPI{wlans: fixtureWlans(t)})
+	svc := domain.NewWlanService(wlanMutationAPI())
 
 	for _, input := range []domain.WlanInput{
 		{Name: "", Security: "open"},
@@ -49,7 +52,7 @@ func TestWlanInputValidation(t *testing.T) {
 		}
 	}
 
-	if _, _, err := svc.Update(ctx, "wlan2", domain.WlanInput{}); !apperr.Is(err, apperr.ValidationFailed) {
+	if _, _, err := svc.Update(ctx, "Main", domain.WlanInput{}); !apperr.Is(err, apperr.ValidationFailed) {
 		t.Fatalf("zero-field WLAN update error = %v", err)
 	}
 }
@@ -71,7 +74,7 @@ func TestPortInputValidation(t *testing.T) {
 
 func TestRequiredDeviceRenameAndResolverValidation(t *testing.T) {
 	ctx := context.Background()
-	deviceSvc := domain.NewDeviceService(&fakeDeviceAPI{devices: fixtureDevices(t)})
+	deviceSvc := domain.NewDeviceService(&mutateDeviceAPI{devices: fixtureDevices(t)})
 	if _, _, err := deviceSvc.Rename(ctx, "gw1", ""); !apperr.Is(err, apperr.ValidationFailed) {
 		t.Fatalf("empty device name error = %v", err)
 	}
@@ -91,8 +94,8 @@ func TestRequiredDeviceRenameAndResolverValidation(t *testing.T) {
 func TestNullableUpdateFieldsUseExplicitClearSemantics(t *testing.T) {
 	ctx := context.Background()
 
-	networkSvc := domain.NewNetworkService(&fakeNetworkAPI{networks: fixtureNetworks(t)})
-	networkPlan, _, err := networkSvc.Update(ctx, "net2", domain.NetworkInput{ClearDomainName: true})
+	networkSvc := domain.NewNetworkService(networkMutationAPI())
+	networkPlan, _, err := networkSvc.Update(ctx, "LAN", domain.NetworkInput{ClearDomainName: true})
 	if err != nil {
 		t.Fatal(err)
 	}

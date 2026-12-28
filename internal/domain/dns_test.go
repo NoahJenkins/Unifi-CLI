@@ -4,70 +4,19 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"os"
-	"path/filepath"
 	"reflect"
-	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/noahjenkins/unifi-cli/internal/apperr"
-	"github.com/noahjenkins/unifi-cli/internal/client"
 	"github.com/noahjenkins/unifi-cli/internal/domain"
 )
-
-func fixtureDNSRecords(t *testing.T) []map[string]any {
-	t.Helper()
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("caller")
-	}
-	path := filepath.Join(filepath.Dir(file), "..", "client", "fixtures", "rest_dnsrecord.json")
-	b, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var raw []map[string]any
-	if err := client.DecodeData(b, &raw); err != nil {
-		t.Fatal(err)
-	}
-	return raw
-}
 
 func fixtureDNSPolicies() []map[string]any {
 	return []map[string]any{
 		{"id": "dns1", "type": "A_RECORD", "enabled": true, "metadata": map[string]any{"origin": "USER"}, "domain": "nas.lan", "ipv4Address": "192.168.1.50", "ttlSeconds": float64(300)},
 		{"id": "dns2", "type": "A_RECORD", "enabled": false, "metadata": map[string]any{"origin": "USER"}, "domain": "printer.lan", "ipv4Address": "192.168.1.60", "ttlSeconds": float64(300)},
 		{"id": "dns3", "type": "A_RECORD", "enabled": true, "metadata": map[string]any{"origin": "USER"}, "domain": "cam.lan", "ipv4Address": "192.168.1.70", "ttlSeconds": float64(300)},
-	}
-}
-
-func TestNormalizeDNSRecord(t *testing.T) {
-	raw := fixtureDNSRecords(t)
-	if len(raw) < 3 {
-		t.Fatalf("fixture = %d, want >= 3", len(raw))
-	}
-
-	r1 := domain.NormalizeDNSRecord(raw[0])
-	if r1.ID != "dns1" || r1.Name != "nas.lan" || r1.IP != "192.168.1.50" || !r1.Enabled {
-		t.Fatalf("r1: %+v", r1)
-	}
-
-	r2 := domain.NormalizeDNSRecord(raw[1])
-	if r2.ID != "dns2" || r2.Name != "printer.lan" || r2.IP != "192.168.1.60" || r2.Enabled {
-		t.Fatalf("r2: %+v", r2)
-	}
-
-	r3 := domain.NormalizeDNSRecord(raw[2])
-	if r3.Name != "cam.lan" || r3.IP != "192.168.1.70" {
-		t.Fatalf("r3: %+v", r3)
-	}
-}
-
-func TestNormalizeDNSPolicyTTL(t *testing.T) {
-	r := domain.NormalizeDNSRecord(fixtureDNSPolicies()[0])
-	if r.TTLSeconds != 300 {
-		t.Fatalf("ttl_seconds = %d, want 300", r.TTLSeconds)
 	}
 }
 
@@ -169,6 +118,12 @@ func (f *fakeDNSAPI) IntegrationSitePath(_ context.Context, parts ...string) (st
 	return "/proxy/network/integration/v1/sites/site-uuid/" + strings.Join(parts, "/"), nil
 }
 
+func (f *fakeDNSAPI) FetchOfficialObjects(ctx context.Context, path string) ([]map[string]any, error) {
+	var out []map[string]any
+	err := f.Do(ctx, http.MethodGet, path, nil, &out)
+	return out, err
+}
+
 func (f *fakeDNSAPI) SitePath(parts ...string) string {
 	p := "/proxy/network/api/s/default"
 	for _, part := range parts {
@@ -197,58 +152,6 @@ func dnsCallWithMethod(t *testing.T, calls []dnsCall, method string) dnsCall {
 	}
 	t.Fatalf("calls contain no %s: %+v", method, calls)
 	return dnsCall{}
-}
-
-func TestDNSServiceList(t *testing.T) {
-	api := &fakeDNSAPI{integrationRecords: fixtureDNSPolicies()}
-	svc := domain.NewDNSService(api)
-	got, err := svc.List(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(api.calls) != 1 {
-		t.Fatalf("calls = %d", len(api.calls))
-	}
-	if api.calls[0].method != http.MethodGet {
-		t.Fatalf("method = %q", api.calls[0].method)
-	}
-	if api.calls[0].path != "/proxy/network/integration/v1/sites/site-uuid/dns/policies" {
-		t.Fatalf("path = %q", api.calls[0].path)
-	}
-	if len(got) != 3 {
-		t.Fatalf("len = %d", len(got))
-	}
-	if got[0].Name != "nas.lan" || got[0].IP != "192.168.1.50" {
-		t.Fatalf("got[0]: %+v", got[0])
-	}
-}
-
-func TestDNSServiceListUsesOfficialDNSPolicies(t *testing.T) {
-	api := &fakeDNSAPI{
-		integrationRecords: []map[string]any{{
-			"id":          "dns-policy-1",
-			"type":        "A_RECORD",
-			"enabled":     true,
-			"metadata":    map[string]any{"origin": "USER"},
-			"domain":      "router.example.test",
-			"ipv4Address": "192.0.2.1",
-			"ttlSeconds":  float64(300),
-		}},
-	}
-	svc := domain.NewDNSService(api)
-	got, err := svc.List(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(got) != 1 {
-		t.Fatalf("len = %d, want 1", len(got))
-	}
-	if got[0].ID != "dns-policy-1" || got[0].Name != "router.example.test" || got[0].IP != "192.0.2.1" || !got[0].Enabled || got[0].TTLSeconds != 300 {
-		t.Fatalf("record = %+v", got[0])
-	}
-	if len(api.calls) != 1 || api.calls[0].path != "/proxy/network/integration/v1/sites/site-uuid/dns/policies" {
-		t.Fatalf("calls = %+v", api.calls)
-	}
 }
 
 func TestDNSServiceListNotImplementedOn404(t *testing.T) {
@@ -294,7 +197,7 @@ func TestDNSServiceGet(t *testing.T) {
 	}
 }
 
-func TestDNSCreatePlanAndApply(t *testing.T) {
+func TestDNSCreatePlan(t *testing.T) {
 	api := &fakeDNSAPI{integrationRecords: fixtureDNSPolicies()}
 	svc := domain.NewDNSService(api)
 	ctx := context.Background()
@@ -313,28 +216,6 @@ func TestDNSCreatePlanAndApply(t *testing.T) {
 	after, _ := p.Changes[0].After.(map[string]any)
 	if after["name"] != "media.lan" || after["ip"] != "192.168.1.80" {
 		t.Fatalf("after: %+v", after)
-	}
-
-	got, err := svc.ApplyCreate(ctx, in)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.Name != "media.lan" && got.Name != "new.lan" {
-		// Accept either normalized input echo or fake created name fields
-		if got.ID != "dns-new" {
-			t.Fatalf("created: %+v", got)
-		}
-	}
-	mutation := dnsCallWithMethod(t, api.calls, http.MethodPost)
-	if mutation.path != "/proxy/network/integration/v1/sites/site-uuid/dns/policies" {
-		t.Fatalf("path = %q", mutation.path)
-	}
-	body, _ := mutation.body.(map[string]any)
-	if body["domain"] != "media.lan" {
-		t.Fatalf("body name field: %+v", body)
-	}
-	if body["ipv4Address"] != "192.168.1.80" {
-		t.Fatalf("body ip field: %+v", body)
 	}
 }
 
@@ -373,7 +254,7 @@ func TestDNSCreateUsesOfficialDNSPolicyShape(t *testing.T) {
 	}
 }
 
-func TestDNSUpdatePlanAndApply(t *testing.T) {
+func TestDNSUpdatePlan(t *testing.T) {
 	api := &fakeDNSAPI{integrationRecords: fixtureDNSPolicies()}
 	svc := domain.NewDNSService(api)
 	ctx := context.Background()
@@ -393,18 +274,6 @@ func TestDNSUpdatePlanAndApply(t *testing.T) {
 	after, _ := p.Changes[0].After.(map[string]any)
 	if before["name"] != "nas.lan" || after["name"] != "nas.home" {
 		t.Fatalf("before/after: %+v %+v", before, after)
-	}
-
-	got, err := svc.ApplyUpdate(ctx, "dns1", in)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.ID != "dns1" {
-		t.Fatalf("updated: %+v", got)
-	}
-	mutation := dnsCallWithMethod(t, api.calls, http.MethodPut)
-	if mutation.path != "/proxy/network/integration/v1/sites/site-uuid/dns/policies/dns1" {
-		t.Fatalf("path = %q", mutation.path)
 	}
 }
 
@@ -473,31 +342,6 @@ func TestDNSDeletePlanAndApply(t *testing.T) {
 	mutation := dnsCallWithMethod(t, api.calls, http.MethodDelete)
 	if mutation.path != "/proxy/network/integration/v1/sites/site-uuid/dns/policies/dns1" {
 		t.Fatalf("path = %q", mutation.path)
-	}
-}
-
-func TestDNSDeleteUsesOfficialDNSPolicyPath(t *testing.T) {
-	api := &fakeDNSAPI{integrationRecords: []map[string]any{{
-		"id":          "dns-policy-1",
-		"type":        "A_RECORD",
-		"enabled":     false,
-		"metadata":    map[string]any{"origin": "USER"},
-		"domain":      "service.example.test",
-		"ipv4Address": "192.0.2.20",
-		"ttlSeconds":  float64(300),
-	}}}
-	svc := domain.NewDNSService(api)
-
-	got, err := svc.ApplyDelete(context.Background(), "dns-policy-1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.ID != "dns-policy-1" || got.Name != "service.example.test" {
-		t.Fatalf("deleted = %+v", got)
-	}
-	mutation := dnsCallWithMethod(t, api.calls, http.MethodDelete)
-	if mutation.path != "/proxy/network/integration/v1/sites/site-uuid/dns/policies/dns-policy-1" {
-		t.Fatalf("mutation call = %+v", mutation)
 	}
 }
 

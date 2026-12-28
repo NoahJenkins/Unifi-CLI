@@ -22,6 +22,7 @@ type DNSAPI interface {
 	Do(ctx context.Context, method, path string, in, out any) error
 	SitePath(parts ...string) string
 	IntegrationSitePath(ctx context.Context, parts ...string) (string, error)
+	FetchOfficialObjects(ctx context.Context, path string) ([]map[string]any, error)
 }
 
 // DNSRecord is a normalized official DNS policy. Name and IP remain internal
@@ -391,12 +392,9 @@ func (s *DNSService) applyDelete(ctx context.Context, id string, target *plan.Ta
 func (s *DNSService) ListResolvers(ctx context.Context) ([]DNSResolver, error) {
 	ctx, cancel := officialOperationContext(ctx)
 	defer cancel()
-	overviews, official, err := fetchOfficialSite(s.api, ctx, "networks")
+	overviews, err := fetchOfficialSite(s.api, ctx, "networks")
 	if err != nil {
 		return nil, err
-	}
-	if !official {
-		return nil, apperr.New(apperr.Internal, "official network transport is required to list DNS resolvers")
 	}
 	details, err := fetchOfficialSiteDetails(ctx, s.api, overviews, "networks")
 	if err != nil {
@@ -512,16 +510,9 @@ func (s *DNSService) getResolver(ctx context.Context, networkQuery string) (DNSR
 		return hit.DNSResolver, nil
 	}
 
-	raw, official, err := fetchOfficialSite(s.api, ctx, "networks")
+	raw, err := fetchOfficialSite(s.api, ctx, "networks")
 	if err != nil {
 		return DNSResolver{}, err
-	}
-	if !official {
-		hit, err := resolve.One(idents, networkQuery)
-		if err != nil {
-			return DNSResolver{}, err
-		}
-		return hit.DNSResolver, nil
 	}
 	officialIdents := make([]resolverIdent, 0, len(raw))
 	for _, item := range raw {
@@ -554,17 +545,8 @@ func (s *DNSService) fetchRecords(ctx context.Context) ([]map[string]any, error)
 	if err != nil {
 		return nil, err
 	}
-	if fetcher, ok := s.api.(interface {
-		FetchOfficialObjects(context.Context, string) ([]map[string]any, error)
-	}); ok {
-		raw, err := fetcher.FetchOfficialObjects(ctx, path)
-		if err != nil {
-			return nil, mapDNSEndpointErr(err, "list dns records")
-		}
-		return raw, nil
-	}
-	var raw []map[string]any
-	if err := s.api.Do(ctx, http.MethodGet, path, nil, &raw); err != nil {
+	raw, err := s.api.FetchOfficialObjects(ctx, path)
+	if err != nil {
 		return nil, mapDNSEndpointErr(err, "list dns records")
 	}
 	return raw, nil
@@ -581,8 +563,8 @@ func mapDNSEndpointErr(err error, op string) error {
 }
 
 func NormalizeDNSRecord(m map[string]any) DNSRecord {
-	domain := strField(m, "domain", "key", "name", "host_name", "hostname")
-	ipv4Address := strField(m, "ipv4Address", "value", "ip", "content", "record_value")
+	domain := strField(m, "domain")
+	ipv4Address := strField(m, "ipv4Address")
 	return DNSRecord{
 		ID:               strField(m, "_id", "id"),
 		Type:             strField(m, "type"),
