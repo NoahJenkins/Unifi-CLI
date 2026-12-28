@@ -16,22 +16,33 @@ Nobody watches the thread. Do not stop between steps.
    does the goal.
 2. **Prove it.** See "Proof".
 3. **File the PR.** See "Pull request".
-4. **Queue the merge.** In `auto-merge` mode, run
-   `gh pr merge <n> --auto --squash`. GitHub merges when the required checks
-   pass. Never use `--admin` or another bypass. In `stop at ready` mode, do
-   not queue a merge.
-5. **Watch.** In T3 Code, call `watch_pull_request` and end the turn. It wakes
-   you when checks fail or pass, and on reviews, comments, and conflicts.
-   Elsewhere, run `gh pr checks <n> --required --watch`, then read new reviews
-   and comments. Never write your own polling loop.
+4. **Ask Codex.** Comment `@codex review` on the PR, and again after every
+   push. Do not queue a merge yet.
+5. **Watch.** In T3 Code, call `watch_pull_request` with `until: "merged"` and
+   end the turn. It wakes you when checks fail or pass, when Codex finishes, on
+   reviews, comments, and conflicts, and when the PR merges. Elsewhere, run
+   `gh pr checks <n> --required --watch`, then read Codex's result and new
+   reviews and comments. Never write your own polling loop.
 6. **Fix.** On each wake, handle the news (see "Findings"). Get proof for each
-   fix before you push. If `gh pr view <n> --json mergeStateStatus` shows
-   `BEHIND`, run `gh pr update-branch <n>`.
-7. **Finish.** The work is done when the PR is merged. In `stop at ready`
-   mode, it is done when the required checks pass and no finding is open.
-   Call `unwatch_pull_request` before you stop for any other reason. Report
-   the PR link, the merge commit or ready state, the proof, and each decision
-   you made.
+   fix before you push. If a merge is queued, run
+   `gh pr merge <n> --disable-auto` before you push. If
+   `gh pr view <n> --json mergeStateStatus` shows `BEHIND`, run
+   `gh pr update-branch <n>`. That is a push too, so go back to step 4.
+7. **Merge.** Only when Codex is clean on the exact head: the state line at the
+   top of its summary comment shows `"status":"completed"`,
+   `"has_any_findings":false`, and the PR's current head as `commit_sha`. A
+   result for an older commit does not count. Then, in `auto-merge` mode, queue
+   a squash merge for that head. GitHub merges when the required checks pass.
+   In T3 Code, call `pull_request_merge` with `auto: true`, `method: "squash"`,
+   and `expectedHeadSha`, not `gh`: T3 Code does not wake you for a merge that
+   you made with `gh`. Elsewhere, run
+   `gh pr merge <n> --auto --squash --match-head-commit <sha>`. Never use
+   `--admin` or another bypass. In `stop at ready` mode, do not queue a merge.
+8. **Finish.** The work is done when the PR is merged. In `stop at ready`
+   mode, it is done when the required checks pass, Codex is clean on the exact
+   head, and no finding is open. Call `unwatch_pull_request` before you stop for
+   any other reason. Report the PR link, the merge commit or ready state, the
+   proof, and each decision you made.
 
 ## Proof
 
@@ -66,7 +77,7 @@ thread and every comment without a reply, whatever its age.
   that removes or narrows code.
 - Decline the rest in a reply with a one-line reason: other paths, rare cases,
   extra tests or guards, small performance costs. List them as follow-ups in
-  the report.
+  the report. If you declined a Codex finding, comment `@codex review` again.
 - For a failed check, find if the code or the infrastructure caused it. Rerun
   an infrastructure failure one time with `gh run rerun <id> --failed`.
 - Start each comment that you post with `> 🤖 <model>, for Noah` on its own
@@ -81,6 +92,7 @@ Ask only when you cannot continue alone:
 - The next step is outside this task: deleting data, changing repository
   settings or secrets, touching systems outside the repository, closing a PR,
   or force-pushing a branch that you did not create.
+- Codex fails, does not answer, or repeats a finding that you declined.
 - The PR gets the `needs-human` label, or the same check fails after two fixes.
 
 Use the question tool (`AskUserQuestion` in Claude Code, `request_user_input`
