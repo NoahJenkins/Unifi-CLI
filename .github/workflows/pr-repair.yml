@@ -40,8 +40,13 @@ jobs:
         with:
           mode: selftest
 
+  # Without the controller App there is no work, so skip before a runner starts.
+  # A manual dispatch still runs and reports the missing App.
   preflight:
-    if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch
+    if: >-
+      github.event_name != 'pull_request' &&
+      github.ref_name == github.event.repository.default_branch &&
+      (vars.PR_REPAIR_APP_ID != '' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 2
     permissions: {}

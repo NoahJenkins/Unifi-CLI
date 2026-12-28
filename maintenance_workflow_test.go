@@ -142,7 +142,14 @@ func TestPRRepairCallerReadsDefaultBranchPolicy(t *testing.T) {
 	}
 
 	jobs := mapValue(t, workflow, "jobs")
+	preflight := mapValue(t, jobs, "preflight")
+	if condition := fmt.Sprint(preflight["if"]); !strings.Contains(condition, "(vars.PR_REPAIR_APP_ID != '' || github.event_name == 'workflow_dispatch')") {
+		t.Errorf("preflight if = %q, want no runner while the controller App is not configured", condition)
+	}
 	plan := mapValue(t, jobs, "plan")
+	if fmt.Sprint(plan["needs"]) != "preflight" {
+		t.Errorf("plan needs = %v, want preflight so it is skipped with it", plan["needs"])
+	}
 	if fmt.Sprint(plan["runs-on"]) != "ubuntu-latest" {
 		t.Errorf("plan runs-on = %v", plan["runs-on"])
 	}

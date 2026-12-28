@@ -63,7 +63,9 @@ checks run `go vet ./...` and `go test ./...` in a credential-free
 `golang:1.27.5-bookworm` container.
 
 Repair uses `openai/gpt-6-luna` and review uses `deepseek/deepseek-v4-flash`
-through Vercel AI Gateway (`AI_GATEWAY_API_KEY`). The plan job skips its
-engine until `PR_REPAIR_APP_ID` and `PR_REPAIR_APP_PRIVATE_KEY` are set, and
-it only writes when `PR_REPAIR_ENABLED=true`. `GO_TOOLCHAIN_PR_TOKEN` and
-`DEPENDABOT_METADATA_TOKEN` are not read by any workflow and can be deleted.
+through Vercel AI Gateway (`AI_GATEWAY_API_KEY`). Scheduled and CI-triggered
+runs start no runner until `PR_REPAIR_APP_ID` is set; a manual dispatch still
+runs and reports the missing App. The plan job also needs
+`PR_REPAIR_APP_PRIVATE_KEY`, and it only writes when `PR_REPAIR_ENABLED=true`.
+`GO_TOOLCHAIN_PR_TOKEN` and `DEPENDABOT_METADATA_TOKEN` are not read by any
+workflow and can be deleted.
