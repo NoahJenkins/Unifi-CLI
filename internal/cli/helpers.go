@@ -10,6 +10,7 @@ import (
 	"github.com/noahjenkins/unifi-cli/internal/config"
 	"github.com/noahjenkins/unifi-cli/internal/plan"
 	"github.com/noahjenkins/unifi-cli/internal/render"
+	"github.com/noahjenkins/unifi-cli/internal/resolve"
 )
 
 var (
@@ -186,4 +187,31 @@ func RunPreparedMutation(
 		fmt.Fprintf(rt.Err, "audit: applied %s %s\n", resource, action)
 	}
 	return rt.Emit(resource, action, result, nil, err)
+}
+
+// runTargetedMutation changes one existing object. It plans against query, then
+// just before the write rebuilds the plan for the prepared ID, so any change to
+// the object in between stops the apply.
+func runTargetedMutation[T resolve.Identifiable](
+	rt *Runtime,
+	resource, action, query string,
+	risk plan.RiskClass,
+	experimental bool,
+	build func(query string) (plan.Plan, T, error),
+	apply func(plan.Target) (any, error),
+) error {
+	return emittedExit(RunPreparedMutation(rt, resource, action,
+		func() (plan.PreparedMutation, error) {
+			p, item, err := build(query)
+			if err != nil {
+				return plan.PreparedMutation{}, err
+			}
+			return plan.Targeted(p, item.GetID(), p.Changes, risk, experimental)
+		},
+		func(target plan.Target) (any, error) {
+			p, _, err := build(target.ID())
+			return p.Changes, err
+		},
+		apply,
+	))
 }

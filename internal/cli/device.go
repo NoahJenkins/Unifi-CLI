@@ -187,19 +187,8 @@ func runDeviceMutation(action, id, newName string) error {
 		}
 	}
 
-	code := RunPreparedMutation(rt, "device", action,
-		func() (plan.PreparedMutation, error) {
-			p, d, err := build(id)
-			if err != nil {
-				return plan.PreparedMutation{}, err
-			}
-			risk, experimental := task7MutationPolicy("device", action)
-			return plan.Targeted(p, d.ID, p.Changes, risk, experimental)
-		},
-		func(target plan.Target) (any, error) {
-			p, _, err := build(target.ID())
-			return p.Changes, err
-		},
+	risk, experimental := task7MutationPolicy("device", action)
+	return runTargetedMutation(rt, "device", action, id, risk, experimental, build,
 		func(target plan.Target) (any, error) {
 			switch action {
 			case "rename":
@@ -217,8 +206,5 @@ func runDeviceMutation(action, id, newName string) error {
 			default:
 				return nil, fmt.Errorf("unknown action %s", action)
 			}
-		},
-	)
-	// Emit already wrote output; preserve numeric exit (e.g. validation=2).
-	return emittedExit(code)
+		})
 }

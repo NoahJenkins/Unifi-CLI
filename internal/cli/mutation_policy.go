@@ -15,15 +15,9 @@ var task7MutationRisk = map[string]plan.RiskClass{
 	"device forget": plan.Destructive, "network delete": plan.Destructive, "wlan delete": plan.Destructive,
 }
 
-var task7ExperimentalMutations = func() map[string]bool {
-	out := make(map[string]bool, len(task7MutationRisk))
-	for mutation := range task7MutationRisk {
-		out[mutation] = true
-	}
-	return out
-}()
-
+// task7MutationPolicy returns the risk of a mutation and whether it is
+// experimental. Every mutation in the table is.
 func task7MutationPolicy(resource, action string) (plan.RiskClass, bool) {
-	key := resource + " " + action
-	return task7MutationRisk[key], task7ExperimentalMutations[key]
+	risk, listed := task7MutationRisk[resource+" "+action]
+	return risk, listed
 }

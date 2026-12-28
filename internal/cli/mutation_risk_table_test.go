@@ -2,6 +2,7 @@ package cli
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/noahjenkins/unifi-cli/internal/plan"
@@ -21,11 +22,9 @@ func TestTask7MutationRiskTableIsExactAndExperimental(t *testing.T) {
 	if !reflect.DeepEqual(task7MutationRisk, want) {
 		t.Fatalf("risk table = %#v, want %#v", task7MutationRisk, want)
 	}
-	if len(task7ExperimentalMutations) != len(want) {
-		t.Fatalf("experimental table entries = %d, want %d", len(task7ExperimentalMutations), len(want))
-	}
 	for mutation := range want {
-		if !task7ExperimentalMutations[mutation] {
+		resource, action, _ := strings.Cut(mutation, " ")
+		if _, experimental := task7MutationPolicy(resource, action); !experimental {
 			t.Errorf("%s is not experimental", mutation)
 		}
 	}
