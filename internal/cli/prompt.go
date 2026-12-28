@@ -25,6 +25,22 @@ var (
 	promptWlanPassword = promptWlanPasswordFromTerminal
 )
 
+// readHidden prompts on out and reads one line from the terminal without echo.
+func readHidden(in *os.File, out io.Writer, name, promptName string) ([]byte, error) {
+	if _, err := fmt.Fprint(out, name+": "); err != nil {
+		return nil, apperr.WithCause(apperr.New(apperr.Internal, "write "+promptName+" prompt"), err)
+	}
+	input, readErr := readPassword(int(in.Fd()))
+	_, newlineErr := fmt.Fprintln(out)
+	if readErr != nil {
+		return nil, apperr.WithCause(apperr.New(apperr.Internal, "read "+name), readErr)
+	}
+	if newlineErr != nil {
+		return nil, apperr.WithCause(apperr.New(apperr.Internal, "write "+promptName+" prompt"), newlineErr)
+	}
+	return input, nil
+}
+
 func promptAPIKeyFromTerminal(in *os.File, out io.Writer) (string, error) {
 	if !isTerminal(int(in.Fd())) {
 		return "", apperr.WithHint(
@@ -32,25 +48,9 @@ func promptAPIKeyFromTerminal(in *os.File, out io.Writer) (string, error) {
 			apiKeyAutomationHint,
 		)
 	}
-	if _, err := fmt.Fprint(out, "API key: "); err != nil {
-		return "", apperr.WithCause(
-			apperr.New(apperr.Internal, "write API-key prompt"),
-			err,
-		)
-	}
-	input, readErr := readPassword(int(in.Fd()))
-	_, newlineErr := fmt.Fprintln(out)
-	if readErr != nil {
-		return "", apperr.WithCause(
-			apperr.New(apperr.Internal, "read API key"),
-			readErr,
-		)
-	}
-	if newlineErr != nil {
-		return "", apperr.WithCause(
-			apperr.New(apperr.Internal, "write API-key prompt"),
-			newlineErr,
-		)
+	input, err := readHidden(in, out, "API key", "API-key")
+	if err != nil {
+		return "", err
 	}
 
 	apiKey := strings.TrimSpace(string(input))
@@ -70,16 +70,9 @@ func promptWlanPasswordFromTerminal(in *os.File, out io.Writer) (string, error) 
 			wlanPasswordAutomationHint,
 		)
 	}
-	if _, err := fmt.Fprint(out, "WLAN password: "); err != nil {
-		return "", apperr.WithCause(apperr.New(apperr.Internal, "write WLAN password prompt"), err)
-	}
-	input, readErr := readPassword(int(in.Fd()))
-	_, newlineErr := fmt.Fprintln(out)
-	if readErr != nil {
-		return "", apperr.WithCause(apperr.New(apperr.Internal, "read WLAN password"), readErr)
-	}
-	if newlineErr != nil {
-		return "", apperr.WithCause(apperr.New(apperr.Internal, "write WLAN password prompt"), newlineErr)
+	input, err := readHidden(in, out, "WLAN password", "WLAN password")
+	if err != nil {
+		return "", err
 	}
 	if len(input) == 0 {
 		return "", apperr.WithHint(

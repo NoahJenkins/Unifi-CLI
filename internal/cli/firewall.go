@@ -536,13 +536,6 @@ func decodeFirewallMoveBinding(value string) (domain.FirewallMoveBinding, error)
 	return binding, nil
 }
 
-type firewallReorderTarget struct {
-	SourceZoneID        string   `json:"source_zone_id"`
-	DestinationZoneID   string   `json:"destination_zone_id"`
-	BeforeSystemDefined []string `json:"before_system_defined"`
-	AfterSystemDefined  []string `json:"after_system_defined"`
-}
-
 func runFirewallReorder(in domain.FirewallReorder) error {
 	rt, err := loadRuntime(true)
 	if err != nil {
@@ -588,34 +581,29 @@ func runFirewallReorder(in domain.FirewallReorder) error {
 	return emittedExit(code)
 }
 
-func firewallReorderTargetFromPlan(p plan.Plan) (firewallReorderTarget, error) {
+func firewallReorderTargetFromPlan(p plan.Plan) (domain.FirewallReorder, error) {
 	if len(p.Changes) != 1 {
-		return firewallReorderTarget{}, fmt.Errorf("firewall reorder produced %d plan changes, want 1", len(p.Changes))
+		return domain.FirewallReorder{}, fmt.Errorf("firewall reorder produced %d plan changes, want 1", len(p.Changes))
 	}
 	after, ok := p.Changes[0].After.(map[string]any)
 	if !ok {
-		return firewallReorderTarget{}, fmt.Errorf("firewall reorder plan has invalid after snapshot")
+		return domain.FirewallReorder{}, fmt.Errorf("firewall reorder plan has invalid after snapshot")
 	}
 	before, okBefore := after["before_system_defined"].([]string)
 	afterIDs, okAfter := after["after_system_defined"].([]string)
 	source, okSource := after["source_zone_id"].(string)
 	destination, okDestination := after["destination_zone_id"].(string)
 	if !okBefore || !okAfter || !okSource || !okDestination || source == "" || destination == "" {
-		return firewallReorderTarget{}, fmt.Errorf("firewall reorder plan has invalid zone-pair ordering")
+		return domain.FirewallReorder{}, fmt.Errorf("firewall reorder plan has invalid zone-pair ordering")
 	}
-	return firewallReorderTarget{
-		SourceZoneID: source, DestinationZoneID: destination,
+	return domain.FirewallReorder{
+		SourceZone: source, DestinationZone: destination,
 		BeforeSystemDefined: before, AfterSystemDefined: afterIDs,
 	}, nil
 }
 
 func decodeFirewallReorderTarget(encoded string) (domain.FirewallReorder, error) {
-	var target firewallReorderTarget
-	if err := json.Unmarshal([]byte(encoded), &target); err != nil {
-		return domain.FirewallReorder{}, err
-	}
-	return domain.FirewallReorder{
-		SourceZone: target.SourceZoneID, DestinationZone: target.DestinationZoneID,
-		BeforeSystemDefined: target.BeforeSystemDefined, AfterSystemDefined: target.AfterSystemDefined,
-	}, nil
+	var target domain.FirewallReorder
+	err := json.Unmarshal([]byte(encoded), &target)
+	return target, err
 }

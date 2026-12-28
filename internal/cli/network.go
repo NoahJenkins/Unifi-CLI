@@ -47,159 +47,83 @@ func newNetworkGetCmd() *cobra.Command {
 	}
 }
 
+// networkFlags holds the flags that network create and update share.
+type networkFlags struct {
+	in   domain.NetworkInput
+	vlan int
+}
+
+func (f *networkFlags) bind(cmd *cobra.Command, relayHelp, dnsHelp string) {
+	flags := cmd.Flags()
+	flags.StringVar(&f.in.Name, "name", "", "network name")
+	flags.IntVar(&f.vlan, "vlan", 0, "VLAN id")
+	flags.StringVar(&f.in.Subnet, "subnet", "", "subnet CIDR (gateway/prefix)")
+	flags.StringVar(&f.in.Purpose, "management", "", "management mode (gateway|switch|unmanaged)")
+	flags.StringVar(&f.in.DeviceID, "device", "", "L3 switch device ID for switch management")
+	flags.BoolVar(&f.in.Enabled, "enabled", true, "network enabled")
+	flags.StringVar(&f.in.DHCPMode, "dhcp-mode", "", "DHCP mode (none|server|relay)")
+	flags.StringVar(&f.in.DHCPRangeStart, "dhcp-range-start", "", "first DHCP server address")
+	flags.StringVar(&f.in.DHCPRangeStop, "dhcp-range-end", "", "last DHCP server address")
+	flags.IntVar(&f.in.DHCPLeaseTimeSeconds, "dhcp-lease-seconds", 0, "DHCP lease duration in seconds")
+	flags.BoolVar(&f.in.DHCPConflictDetectionEnabled, "dhcp-conflict-detection", false, "ping before assigning a DHCP address")
+	flags.StringSliceVar(&f.in.DHCPRelayServerIPAddresses, "dhcp-relay-server", nil, relayHelp)
+	flags.StringSliceVar(&f.in.DNSServerIPAddresses, "dns-server", nil, dnsHelp)
+	flags.StringVar(&f.in.DomainName, "domain-name", "", "DHCP domain name")
+}
+
+// input returns the flag values, marking the ones the user set.
+func (f *networkFlags) input(cmd *cobra.Command) domain.NetworkInput {
+	changed := cmd.Flags().Changed
+	in := f.in
+	in.SetName = changed("name")
+	in.SetPurpose = changed("management")
+	in.SetEnabled = changed("enabled")
+	in.SetDeviceID = changed("device")
+	in.SetSubnet = changed("subnet")
+	in.SetDHCPMode = changed("dhcp-mode")
+	in.SetDHCPRangeStart = changed("dhcp-range-start")
+	in.SetDHCPRangeStop = changed("dhcp-range-end")
+	in.SetDHCPLeaseTimeSeconds = changed("dhcp-lease-seconds")
+	in.SetDHCPConflictDetectionEnabled = changed("dhcp-conflict-detection")
+	in.SetDHCPRelayServerIPAddresses = changed("dhcp-relay-server")
+	in.SetDNSServerIPAddresses = changed("dns-server")
+	in.SetDomainName = changed("domain-name")
+	if changed("vlan") {
+		in.VLAN = &f.vlan
+	}
+	return in
+}
+
 func newNetworkCreateCmd() *cobra.Command {
-	var (
-		name                  string
-		vlan                  int
-		subnet                string
-		management            string
-		domainName            string
-		deviceID              string
-		enabled               bool
-		dhcpMode              string
-		dhcpRangeStart        string
-		dhcpRangeEnd          string
-		dhcpLeaseSeconds      int
-		dhcpConflictDetection bool
-		dhcpRelayServers      []string
-		dnsServers            []string
-	)
+	var flags networkFlags
 	cmd := &cobra.Command{
 		Use:   "create",
 		Short: "Create a network",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			in := domain.NetworkInput{
-				Name:                            name,
-				SetName:                         true,
-				Purpose:                         management,
-				SetPurpose:                      true,
-				Enabled:                         enabled,
-				SetEnabled:                      cmd.Flags().Changed("enabled"),
-				DeviceID:                        deviceID,
-				SetDeviceID:                     cmd.Flags().Changed("device"),
-				Subnet:                          subnet,
-				SetSubnet:                       cmd.Flags().Changed("subnet"),
-				DHCPMode:                        dhcpMode,
-				SetDHCPMode:                     cmd.Flags().Changed("dhcp-mode"),
-				DHCPRangeStart:                  dhcpRangeStart,
-				SetDHCPRangeStart:               cmd.Flags().Changed("dhcp-range-start"),
-				DHCPRangeStop:                   dhcpRangeEnd,
-				SetDHCPRangeStop:                cmd.Flags().Changed("dhcp-range-end"),
-				DHCPLeaseTimeSeconds:            dhcpLeaseSeconds,
-				SetDHCPLeaseTimeSeconds:         cmd.Flags().Changed("dhcp-lease-seconds"),
-				DHCPConflictDetectionEnabled:    dhcpConflictDetection,
-				SetDHCPConflictDetectionEnabled: cmd.Flags().Changed("dhcp-conflict-detection"),
-				DHCPRelayServerIPAddresses:      dhcpRelayServers,
-				SetDHCPRelayServerIPAddresses:   cmd.Flags().Changed("dhcp-relay-server"),
-				DNSServerIPAddresses:            dnsServers,
-				SetDNSServerIPAddresses:         cmd.Flags().Changed("dns-server"),
-				DomainName:                      domainName,
-				SetDomainName:                   cmd.Flags().Changed("domain-name"),
-			}
-			if cmd.Flags().Changed("vlan") {
-				v := vlan
-				in.VLAN = &v
-			}
-			return runNetworkCreate(in)
+			return runNetworkCreate(flags.input(cmd))
 		},
 	}
-	cmd.Flags().StringVar(&name, "name", "", "network name")
-	cmd.Flags().IntVar(&vlan, "vlan", 0, "VLAN id")
-	cmd.Flags().StringVar(&subnet, "subnet", "", "subnet CIDR (gateway/prefix)")
-	cmd.Flags().StringVar(&management, "management", "", "management mode (gateway|switch|unmanaged)")
-	cmd.Flags().StringVar(&deviceID, "device", "", "L3 switch device ID for switch management")
-	cmd.Flags().BoolVar(&enabled, "enabled", true, "network enabled")
-	cmd.Flags().StringVar(&dhcpMode, "dhcp-mode", "", "DHCP mode (none|server|relay)")
-	cmd.Flags().StringVar(&dhcpRangeStart, "dhcp-range-start", "", "first DHCP server address")
-	cmd.Flags().StringVar(&dhcpRangeEnd, "dhcp-range-end", "", "last DHCP server address")
-	cmd.Flags().IntVar(&dhcpLeaseSeconds, "dhcp-lease-seconds", 0, "DHCP lease duration in seconds")
-	cmd.Flags().BoolVar(&dhcpConflictDetection, "dhcp-conflict-detection", false, "ping before assigning a DHCP address")
-	cmd.Flags().StringSliceVar(&dhcpRelayServers, "dhcp-relay-server", nil, "DHCP relay server IPv4 address; repeat for more than one")
-	cmd.Flags().StringSliceVar(&dnsServers, "dns-server", nil, "DHCP DNS server address; repeat for more than one")
-	cmd.Flags().StringVar(&domainName, "domain-name", "", "DHCP domain name")
+	flags.bind(cmd, "DHCP relay server IPv4 address; repeat for more than one", "DHCP DNS server address; repeat for more than one")
 	_ = cmd.MarkFlagRequired("name")
 	_ = cmd.MarkFlagRequired("management")
 	return cmd
 }
 
 func newNetworkUpdateCmd() *cobra.Command {
-	var (
-		name                  string
-		vlan                  int
-		subnet                string
-		management            string
-		domainName            string
-		clearDomainName       bool
-		mdnsForwarding        bool
-		deviceID              string
-		enabled               bool
-		dhcpMode              string
-		dhcpRangeStart        string
-		dhcpRangeEnd          string
-		dhcpLeaseSeconds      int
-		dhcpConflictDetection bool
-		dhcpRelayServers      []string
-		dnsServers            []string
-	)
+	var flags networkFlags
 	cmd := &cobra.Command{
 		Use:   "update <id>",
 		Short: "Update a network",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			in := domain.NetworkInput{
-				Name:                            name,
-				SetName:                         cmd.Flags().Changed("name"),
-				Purpose:                         management,
-				SetPurpose:                      cmd.Flags().Changed("management"),
-				Enabled:                         enabled,
-				SetEnabled:                      cmd.Flags().Changed("enabled"),
-				DeviceID:                        deviceID,
-				SetDeviceID:                     cmd.Flags().Changed("device"),
-				Subnet:                          subnet,
-				SetSubnet:                       cmd.Flags().Changed("subnet"),
-				DHCPMode:                        dhcpMode,
-				SetDHCPMode:                     cmd.Flags().Changed("dhcp-mode"),
-				DHCPRangeStart:                  dhcpRangeStart,
-				SetDHCPRangeStart:               cmd.Flags().Changed("dhcp-range-start"),
-				DHCPRangeStop:                   dhcpRangeEnd,
-				SetDHCPRangeStop:                cmd.Flags().Changed("dhcp-range-end"),
-				DHCPLeaseTimeSeconds:            dhcpLeaseSeconds,
-				SetDHCPLeaseTimeSeconds:         cmd.Flags().Changed("dhcp-lease-seconds"),
-				DHCPConflictDetectionEnabled:    dhcpConflictDetection,
-				SetDHCPConflictDetectionEnabled: cmd.Flags().Changed("dhcp-conflict-detection"),
-				DHCPRelayServerIPAddresses:      dhcpRelayServers,
-				SetDHCPRelayServerIPAddresses:   cmd.Flags().Changed("dhcp-relay-server"),
-				DNSServerIPAddresses:            dnsServers,
-				SetDNSServerIPAddresses:         cmd.Flags().Changed("dns-server"),
-				DomainName:                      domainName,
-				SetDomainName:                   cmd.Flags().Changed("domain-name"),
-				ClearDomainName:                 clearDomainName,
-				MDNSForwardingEnabled:           mdnsForwarding,
-				SetMDNSForwardingEnabled:        cmd.Flags().Changed("mdns-forwarding"),
-			}
-			if cmd.Flags().Changed("vlan") {
-				v := vlan
-				in.VLAN = &v
-			}
+			in := flags.input(cmd)
+			in.SetMDNSForwardingEnabled = cmd.Flags().Changed("mdns-forwarding")
 			return runNetworkUpdate(args[0], in)
 		},
 	}
-	cmd.Flags().StringVar(&name, "name", "", "network name")
-	cmd.Flags().IntVar(&vlan, "vlan", 0, "VLAN id")
-	cmd.Flags().StringVar(&subnet, "subnet", "", "subnet CIDR (gateway/prefix)")
-	cmd.Flags().StringVar(&management, "management", "", "management mode (gateway|switch|unmanaged)")
-	cmd.Flags().StringVar(&deviceID, "device", "", "L3 switch device ID for switch management")
-	cmd.Flags().BoolVar(&enabled, "enabled", true, "network enabled")
-	cmd.Flags().StringVar(&dhcpMode, "dhcp-mode", "", "DHCP mode (none|server|relay)")
-	cmd.Flags().StringVar(&dhcpRangeStart, "dhcp-range-start", "", "first DHCP server address")
-	cmd.Flags().StringVar(&dhcpRangeEnd, "dhcp-range-end", "", "last DHCP server address")
-	cmd.Flags().IntVar(&dhcpLeaseSeconds, "dhcp-lease-seconds", 0, "DHCP lease duration in seconds")
-	cmd.Flags().BoolVar(&dhcpConflictDetection, "dhcp-conflict-detection", false, "ping before assigning a DHCP address")
-	cmd.Flags().StringSliceVar(&dhcpRelayServers, "dhcp-relay-server", nil, "complete DHCP relay server IPv4 address replacement")
-	cmd.Flags().StringSliceVar(&dnsServers, "dns-server", nil, "complete DHCP DNS server address replacement")
-	cmd.Flags().StringVar(&domainName, "domain-name", "", "DHCP domain name")
-	cmd.Flags().BoolVar(&clearDomainName, "clear-domain-name", false, "clear the DHCP domain name")
-	cmd.Flags().BoolVar(&mdnsForwarding, "mdns-forwarding", false, "gateway network mDNS forwarding (true|false)")
+	flags.bind(cmd, "complete DHCP relay server IPv4 address replacement", "complete DHCP DNS server address replacement")
+	cmd.Flags().BoolVar(&flags.in.ClearDomainName, "clear-domain-name", false, "clear the DHCP domain name")
+	cmd.Flags().BoolVar(&flags.in.MDNSForwardingEnabled, "mdns-forwarding", false, "gateway network mDNS forwarding (true|false)")
 	return cmd
 }
 
