@@ -8,12 +8,6 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
-func TestSchemaV1IsCheckedIn(t *testing.T) {
-	if _, err := os.Stat("schemas/schema-v1.json"); err != nil {
-		t.Fatalf("schema-v1 contract is missing: %v", err)
-	}
-}
-
 func loadSchemaV1(t *testing.T) *jsonschema.Schema {
 	t.Helper()
 	data, err := os.ReadFile("schemas/schema-v1.json")

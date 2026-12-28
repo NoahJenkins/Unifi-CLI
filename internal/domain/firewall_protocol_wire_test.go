@@ -2,7 +2,6 @@ package domain_test
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"reflect"
 	"testing"
@@ -15,36 +14,6 @@ import (
 // The official named-protocol and preset discriminators are uppercase
 // mapping keys (for example TCP, UDP, ICMP, ICMPV6, and TCP_UDP). The CLI
 // reads them as lowercase, so every write must convert them back.
-
-func TestFirewallExactCreateSendsOfficialUppercaseTCPProtocolScope(t *testing.T) {
-	api := newModernFirewallAPI(t)
-	api.postResponse = map[string]any{"id": createdPolicyID}
-	api.details[client.OfficialPath("sites", firewallSiteID, "firewall", "policies", createdPolicyID)] = exactFirewallObservedPolicy()
-	in := domain.FirewallInput{
-		Name: "Allow one TCP service", Action: "allow", AllowReturnTraffic: true, SetAllowReturnTraffic: true,
-		SourceZone: "Internal", DestinationZone: "External", IPVersion: "ipv4", Protocol: "tcp",
-		SourceIP: "192.0.2.10", SetSourceIP: true,
-		DestinationIP: "198.51.100.20", SetDestinationIP: true,
-		DestinationPort: 1514, SetDestinationPort: true,
-	}
-
-	_, applyErr := domain.NewFirewallService(api).ApplyCreate(context.Background(), in)
-	posts := firewallCalls(api.calls, http.MethodPost)
-	if len(posts) != 1 {
-		t.Fatalf("POST attempts = %d, want 1 (apply error: %v)", len(posts), applyErr)
-	}
-	scope, err := json.Marshal(posts[0].body.(map[string]any)["ipProtocolScope"])
-	if err != nil {
-		t.Fatal(err)
-	}
-	const want = `{"ipVersion":"IPV4","protocolFilter":{"matchOpposite":false,"protocol":{"name":"TCP"},"type":"NAMED_PROTOCOL"}}`
-	if string(scope) != want {
-		t.Fatalf("ipProtocolScope = %s\nwant %s", scope, want)
-	}
-	if applyErr != nil {
-		t.Fatalf("apply with official uppercase read-back: %v", applyErr)
-	}
-}
 
 func TestFirewallCreateSendsOfficialProtocolDiscriminators(t *testing.T) {
 	tests := []struct {

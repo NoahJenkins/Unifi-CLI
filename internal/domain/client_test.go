@@ -70,9 +70,6 @@ func TestNormalizeClient(t *testing.T) {
 	if !c2.Blocked {
 		t.Fatal("sta3 should be blocked")
 	}
-	if c2.Name != "" && c2.Hostname != "" {
-		// no name/hostname in fixture for sta3
-	}
 	if c2.ESSID != "Guest" {
 		t.Fatalf("essid = %q", c2.ESSID)
 	}

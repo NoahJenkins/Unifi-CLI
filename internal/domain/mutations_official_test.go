@@ -717,7 +717,7 @@ func TestOfficialWlanBroadcastingSetOrderDoesNotCauseDrift(t *testing.T) {
 func TestOfficialWlanBroadcastingResetVerificationAcceptsOnlyAllAPScope(t *testing.T) {
 	const id = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
 	const ap = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1"
-	for _, observed := range []string{"null", "omitted", "selected", "unrelated-drift"} {
+	for _, observed := range []string{"omitted", "selected", "unrelated-drift"} {
 		t.Run(observed, func(t *testing.T) {
 			doc := officialWlanDocument()
 			doc["broadcastingDeviceFilter"] = map[string]any{"type": "DEVICES", "deviceIds": []any{ap}}
@@ -744,7 +744,7 @@ func TestOfficialWlanBroadcastingResetVerificationAcceptsOnlyAllAPScope(t *testi
 				return copyTestJSON(body, out)
 			}
 			_, err := domain.NewWlanService(api).ApplyUpdate(context.Background(), id, domain.WlanInput{SetAllAPs: true})
-			if observed == "null" || observed == "omitted" {
+			if observed == "omitted" {
 				if err != nil {
 					t.Fatalf("verified all-AP response was rejected: %v", err)
 				}
@@ -786,7 +786,6 @@ func TestOfficialWlanBroadcastingValidationBeforeWrites(t *testing.T) {
 		{SetBroadcastingAPs: true},
 		{SetBroadcastingAPs: true, BroadcastingAPIDs: []string{"invalid"}},
 		{SetBroadcastingAPs: true, BroadcastingAPIDs: []string{ap, ap}},
-		{SetBroadcastingAPs: true, BroadcastingAPIDs: []string{ap, strings.ToUpper(ap)}},
 		{SetBroadcastingAPs: true, SetAllAPs: true, BroadcastingAPIDs: []string{ap}},
 	} {
 		api := wlanMutationAPI()

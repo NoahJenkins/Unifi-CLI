@@ -29,14 +29,6 @@ func (s *doctorAuthStore) Load(string) (string, bool, error) {
 func (*doctorAuthStore) Save(string, string, bool) error { return errors.New("unexpected save") }
 func (*doctorAuthStore) Delete(string) error             { return errors.New("unexpected delete") }
 
-func TestDoctorCommandIsDiscoverable(t *testing.T) {
-	root := newRoot(buildinfo.Info{Version: "v1.1.0", Commit: "abc123"})
-	command, _, err := root.Find([]string{"doctor"})
-	if err != nil || command.Name() != "doctor" {
-		t.Fatalf("doctor unavailable: command=%v err=%v", command, err)
-	}
-}
-
 func TestDoctorReportsLocalReadinessWithoutConstructingClient(t *testing.T) {
 	tests := []struct {
 		name              string

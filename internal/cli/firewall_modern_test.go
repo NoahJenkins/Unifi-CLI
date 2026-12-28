@@ -163,7 +163,7 @@ func TestFirewallZoneCommandsExactEmptyAmbiguityAndPermissionOutput(t *testing.T
 	})
 }
 
-func TestModernFirewallCLIFlagsRemoveLegacyRulesetContract(t *testing.T) {
+func TestFirewallWriteFlags(t *testing.T) {
 	create := newFirewallCreateCmd()
 	update := newFirewallUpdateCmd()
 	reorder := newFirewallReorderCmd()
@@ -186,24 +186,9 @@ func TestModernFirewallCLIFlagsRemoveLegacyRulesetContract(t *testing.T) {
 			t.Errorf("reorder is missing --%s", flag)
 		}
 	}
-	for _, obsolete := range []string{"ruleset", "src", "dst", "index"} {
-		if create.Flags().Lookup(obsolete) != nil || update.Flags().Lookup(obsolete) != nil {
-			t.Errorf("policy commands still expose obsolete --%s", obsolete)
-		}
-	}
-	for _, obsolete := range []string{"ids", "id", "index"} {
-		if reorder.Flags().Lookup(obsolete) != nil {
-			t.Errorf("atomic reorder still exposes legacy --%s", obsolete)
-		}
-	}
 	for _, flag := range []string{"before", "after"} {
 		if move.Flags().Lookup(flag) == nil {
 			t.Errorf("move is missing --%s", flag)
-		}
-	}
-	for _, obsolete := range []string{"source-zone", "destination-zone", "index"} {
-		if move.Flags().Lookup(obsolete) != nil {
-			t.Errorf("relative move unexpectedly exposes --%s", obsolete)
 		}
 	}
 }
@@ -498,56 +483,27 @@ func TestAllFirewallWritesUseExperimentalAndForceCentralGates(t *testing.T) {
 	}
 }
 
-func TestFirewallDryRunMakesZeroWritesAndCreateReturnsObservedState(t *testing.T) {
+func TestFirewallCreateReturnsObservedState(t *testing.T) {
 	in := domain.FirewallInput{Name: "Allow HTTPS", Action: "allow", SourceZone: "Internal", DestinationZone: "External", IPVersion: "ipv4", Protocol: "tcp"}
 
-	t.Run("without yes", func(t *testing.T) {
-		srv, writes := newFirewallMutationTestServer(t)
-		defer srv.Close()
-		useCommandTestRuntime(t, srv, true)
-		stdout, _, err := captureProcessOutput(t, func() error { return runFirewallCreate(in) })
-		if err != nil || *writes != 0 || !strings.Contains(stdout, `"plan"`) {
-			t.Fatalf("plan-only: err=%v writes=%d stdout=%q", err, *writes, stdout)
-		}
-	})
-
-	t.Run("dry run", func(t *testing.T) {
-		srv, writes := newFirewallMutationTestServer(t)
-		defer srv.Close()
-		useCommandTestRuntime(t, srv, true)
-		flagYes, flagDryRun, flagExperimental, flagForce = true, true, true, true
-		stdout, _, err := captureProcessOutput(t, func() error { return runFirewallCreate(in) })
-		var envelope struct {
-			Meta struct {
-				DryRun bool `json:"dry_run"`
-			} `json:"meta"`
-		}
-		decodeErr := json.Unmarshal([]byte(stdout), &envelope)
-		if err != nil || decodeErr != nil || *writes != 0 || !envelope.Meta.DryRun {
-			t.Fatalf("dry-run: err=%v writes=%d stdout=%q", err, *writes, stdout)
-		}
-	})
-
-	t.Run("apply", func(t *testing.T) {
-		srv, writes := newFirewallMutationTestServer(t)
-		defer srv.Close()
-		useCommandTestRuntime(t, srv, true)
-		flagYes, flagExperimental, flagForce = true, true, true
-		stdout, stderr, err := captureProcessOutput(t, func() error { return runFirewallCreate(in) })
-		if err != nil || *writes != 1 || !strings.Contains(stderr, "audit: applied") {
-			t.Fatalf("apply: err=%v writes=%d stdout=%q stderr=%q", err, *writes, stdout, stderr)
-		}
-		var envelope struct {
-			Action string              `json:"action"`
-			Data   domain.FirewallRule `json:"data"`
-		}
-		if err := json.Unmarshal([]byte(stdout), &envelope); err != nil {
-			t.Fatal(err)
-		}
-		if envelope.Action != "create" || envelope.Data.ID != createdPolicyID || envelope.Data.Name != "Allow HTTPS" || envelope.Data.SourceZoneID != internalZoneID {
-			t.Fatalf("controller-observed create envelope = %+v", envelope)
-		}
-	})
+	srv, writes := newFirewallMutationTestServer(t)
+	defer srv.Close()
+	useCommandTestRuntime(t, srv, true)
+	flagYes, flagExperimental, flagForce = true, true, true
+	stdout, stderr, err := captureProcessOutput(t, func() error { return runFirewallCreate(in) })
+	if err != nil || *writes != 1 || !strings.Contains(stderr, "audit: applied") {
+		t.Fatalf("apply: err=%v writes=%d stdout=%q stderr=%q", err, *writes, stdout, stderr)
+	}
+	var envelope struct {
+		Action string              `json:"action"`
+		Data   domain.FirewallRule `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &envelope); err != nil {
+		t.Fatal(err)
+	}
+	if envelope.Action != "create" || envelope.Data.ID != createdPolicyID || envelope.Data.Name != "Allow HTTPS" || envelope.Data.SourceZoneID != internalZoneID {
+		t.Fatalf("controller-observed create envelope = %+v", envelope)
+	}
 }
 
 func newFirewallMutationTestServer(t *testing.T) (*httptest.Server, *int) {

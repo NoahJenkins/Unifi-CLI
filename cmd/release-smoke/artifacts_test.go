@@ -73,6 +73,7 @@ func TestVerifyArtifactsRejectsAlteredPlatformArchiveSupportFiles(t *testing.T) 
 	t.Parallel()
 	for _, selected := range []target{{goos: "linux", goarch: "amd64"}, {goos: "windows", goarch: "amd64"}} {
 		t.Run(selected.String(), func(t *testing.T) {
+			t.Parallel()
 			fixture := newReleaseFixture(t)
 			entries := fixture.validArchiveEntries(selected)
 			entries[2].body = []byte("attacker-controlled installation instructions")
@@ -363,6 +364,7 @@ func TestVerifyArtifactsRejectsPathsOutsideDist(t *testing.T) {
 		"dist/../" + archive.Name,
 	} {
 		t.Run(strings.NewReplacer("/", "_", "\\", "_").Replace(badPath), func(t *testing.T) {
+			t.Parallel()
 			clone := fixture.clone(t)
 			clone.setArtifactPath(archive.Name, badPath)
 			clone.writeMetadata(t)
@@ -371,6 +373,7 @@ func TestVerifyArtifactsRejectsPathsOutsideDist(t *testing.T) {
 	}
 
 	t.Run("symlink outside dist", func(t *testing.T) {
+		t.Parallel()
 		clone := fixture.clone(t)
 		outside := filepath.Join(t.TempDir(), archive.Name)
 		data, err := os.ReadFile(filepath.Join(clone.dist, archive.Name))
@@ -434,6 +437,7 @@ func TestVerifyArtifactsRejectsInvalidSourceArchive(t *testing.T) {
 	}
 	for name, entries := range tests {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			clone := fixture.clone(t)
 			clone.replaceSource(t, entries)
 			clone.writeMetadata(t)
@@ -442,6 +446,7 @@ func TestVerifyArtifactsRejectsInvalidSourceArchive(t *testing.T) {
 	}
 
 	t.Run("corrupt gzip", func(t *testing.T) {
+		t.Parallel()
 		clone := fixture.clone(t)
 		path := filepath.Join(clone.dist, clone.sourceName())
 		if err := os.WriteFile(path, []byte("not a gzip stream"), 0o644); err != nil {
@@ -503,6 +508,7 @@ func TestVerifyArtifactsRejectsSourceArchiveWithoutExactCommitBinding(t *testing
 	}
 	for name, entries := range tests {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			clone := fixture.clone(t)
 			clone.replaceSourceRaw(t, entries)
 			clone.writeMetadata(t)
@@ -571,6 +577,7 @@ func TestVerifyArtifactsRejectsInvalidArchiveLayout(t *testing.T) {
 	}
 	for name, entries := range tests {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			clone := fixture.clone(t)
 			clone.replaceArchive(t, target, entries)
 			clone.writeMetadata(t)
@@ -619,6 +626,7 @@ func TestVerifyArtifactsRejectsInvalidWindowsZipLayout(t *testing.T) {
 	}
 	for name, entries := range tests {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			clone := fixture.clone(t)
 			clone.replaceArchive(t, target, entries)
 			clone.writeMetadata(t)
@@ -639,6 +647,7 @@ func TestVerifyArtifactsRejectsMalformedOrUnrelatedSBOM(t *testing.T) {
 	}
 	for name, value := range tests {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			clone := fixture.clone(t)
 			var data []byte
 			switch value := value.(type) {
@@ -707,6 +716,7 @@ func TestVerifyArtifactsRejectsMalformedOrUnrelatedSBOM(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			clone := fixture.clone(t)
 			bom := clone.sbom(target, clone.archiveName(target), smokeVersion, true)
 			mutate(bom)
@@ -758,6 +768,7 @@ func TestVerifyArtifactsRejectsSBOMExecutableMismatch(t *testing.T) {
 	}
 	for name, mutate := range tests {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			clone := fixture.clone(t)
 			bom := clone.sbom(currentTarget, clone.archiveName(currentTarget), smokeVersion, true)
 			if strings.Contains(name, "file component") {
@@ -789,6 +800,7 @@ func TestVerifyArtifactsRejectsInvalidMetadataRecord(t *testing.T) {
 	fixture := newReleaseFixture(t)
 
 	t.Run("duplicate", func(t *testing.T) {
+		t.Parallel()
 		clone := fixture.clone(t)
 		clone.artifacts = append(clone.artifacts, artifact{Name: "metadata.json", Path: "metadata.json", Type: "Metadata"})
 		clone.writeMetadata(t)
@@ -802,6 +814,7 @@ func TestVerifyArtifactsRejectsInvalidMetadataRecord(t *testing.T) {
 		"malformed":     `{"project_name":`,
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			clone := fixture.clone(t)
 			if err := os.WriteFile(filepath.Join(clone.dist, "metadata.json"), []byte(metadata), 0o644); err != nil {
 				t.Fatal(err)
@@ -816,6 +829,7 @@ func TestVerifyArtifactsRejectsAmbiguousTargetlessSBOMRecords(t *testing.T) {
 	fixture := newReleaseFixture(t)
 
 	t.Run("duplicate exact archive SBOM", func(t *testing.T) {
+		t.Parallel()
 		clone := fixture.clone(t)
 		name := clone.sbomName(targets[0])
 		clone.artifacts = append(clone.artifacts, artifact{Name: name, Path: name, Type: "SBOM"})
@@ -824,6 +838,7 @@ func TestVerifyArtifactsRejectsAmbiguousTargetlessSBOMRecords(t *testing.T) {
 	})
 
 	t.Run("unrelated targetless SBOM name", func(t *testing.T) {
+		t.Parallel()
 		clone := fixture.clone(t)
 		name := clone.sbomName(targets[0])
 		for i := range clone.artifacts {
@@ -863,6 +878,7 @@ func TestVerifyArtifactsRejectsInexactChecksumManifest(t *testing.T) {
 	}
 	for name, mutate := range tests {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			clone := fixture.clone(t)
 			mutate(clone)
 			clone.writeMetadata(t)
@@ -871,6 +887,7 @@ func TestVerifyArtifactsRejectsInexactChecksumManifest(t *testing.T) {
 	}
 
 	t.Run("duplicate", func(t *testing.T) {
+		t.Parallel()
 		clone := fixture.clone(t)
 		clone.writeMetadata(t)
 		name := clone.archiveName(targets[0])
@@ -890,6 +907,7 @@ func TestVerifyArtifactsRejectsInexactChecksumManifest(t *testing.T) {
 	})
 
 	t.Run("unsafe name", func(t *testing.T) {
+		t.Parallel()
 		clone := fixture.clone(t)
 		clone.writeMetadata(t)
 		line := fmt.Sprintf("%s  ../escape\n", strings.Repeat("0", sha256.Size*2))
@@ -1118,14 +1136,36 @@ func buildReleaseFixture(t *testing.T, tempDir func() string) *releaseFixture {
 		sbomInventories: make(map[target]map[sbomComponentIdentity]struct{}),
 	}
 	buildDir := tempDir()
+	binaryPath := func(target target) string {
+		return filepath.Join(buildDir, target.goos+"_"+target.goarch, target.executableName())
+	}
+	// Each build mostly waits on its own single-threaded link. The limit keeps
+	// memory use low on developer machines.
+	builds := make(chan target)
+	buildErrors := make(chan error, len(targets))
+	for range 3 {
+		go func() {
+			for target := range builds {
+				buildErrors <- buildTarget(ctx, root, binaryPath(target), target)
+			}
+		}()
+	}
 	for _, target := range targets {
-		binaryPath := filepath.Join(buildDir, target.goos+"_"+target.goarch, target.executableName())
-		if err := os.MkdirAll(filepath.Dir(binaryPath), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(binaryPath(target)), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := buildTarget(ctx, root, binaryPath, target); err != nil {
+	}
+	for _, target := range targets {
+		builds <- target
+	}
+	close(builds)
+	for range targets {
+		if err := <-buildErrors; err != nil {
 			t.Fatal(err)
 		}
+	}
+	for _, target := range targets {
+		binaryPath := binaryPath(target)
 		binary, err := os.ReadFile(binaryPath)
 		if err != nil {
 			t.Fatal(err)
