@@ -11,6 +11,9 @@ import (
 	"github.com/spf13/pflag"
 )
 
+// suggestionHeading separates Cobra's error message from its suggestions.
+const suggestionHeading = "\n\nDid you mean this?\n"
+
 // Execute runs the CLI and returns the process exit code. A command reports
 // its own failure. Execute reports the errors that Cobra finds before the
 // command runs, such as an unknown flag, because Cobra's own output is off.
@@ -18,7 +21,12 @@ func Execute() int {
 	root := NewRoot()
 	started := false
 	markStarted(root, &started)
+	var unknown error
+	reportUnknownSubcommands(root, &unknown)
 	cmd, err := root.ExecuteC()
+	if err == nil {
+		err = unknown
+	}
 	if err == nil || started {
 		return exitStatus(err)
 	}
@@ -27,6 +35,26 @@ func Execute() int {
 	rt.JSON = rt.JSON || jsonRequested(os.Args[1:])
 	resource, action := envelopeNames(cmd)
 	return rt.Emit(resource, action, nil, nil, usageError(cmd, err))
+}
+
+// reportUnknownSubcommands sets err when a command group gets the name of a
+// command that it does not have. Cobra only prints the group's help then.
+func reportUnknownSubcommands(root *cobra.Command, err *error) {
+	help := root.HelpFunc()
+	root.SetHelpFunc(func(cmd *cobra.Command, args []string) {
+		asked, _ := cmd.Flags().GetBool("help")
+		if asked || !cmd.HasParent() || !cmd.HasSubCommands() || cmd.Flags().NArg() == 0 {
+			help(cmd, args)
+			return
+		}
+		name := cmd.Flags().Arg(0)
+		message := fmt.Sprintf("unknown command %q for %q", name, cmd.CommandPath())
+		cmd.SuggestionsMinimumDistance = 2 // Cobra's own default
+		if names := cmd.SuggestionsFor(name); len(names) > 0 {
+			message += suggestionHeading + strings.Join(names, "\n")
+		}
+		*err = errors.New(message)
+	})
 }
 
 func markStarted(cmd *cobra.Command, started *bool) {
@@ -97,7 +125,7 @@ func usageError(cmd *cobra.Command, err error) *apperr.Error {
 	if typed := apperr.As(err); typed != nil {
 		return typed
 	}
-	message, suggestions, _ := strings.Cut(err.Error(), "\n\nDid you mean this?\n")
+	message, suggestions, _ := strings.Cut(err.Error(), suggestionHeading)
 	hint := fmt.Sprintf("run '%s --help' for usage", cmd.CommandPath())
 	if names := strings.Fields(suggestions); len(names) > 0 {
 		hint = "did you mean: " + strings.Join(names, ", ")
@@ -114,7 +142,7 @@ func usageError(cmd *cobra.Command, err error) *apperr.Error {
 		message = "bad flag syntax"
 	case strings.HasPrefix(message, "unknown command "):
 		message = "unknown command"
-		if cmd.HasParent() {
+		if cmd.HasParent() && !cmd.HasSubCommands() {
 			message = fmt.Sprintf("'%s' accepts no arguments", cmd.CommandPath())
 		}
 	}

@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"sort"
 	"strconv"
+	"strings"
 
 	"github.com/noahjenkins/unifi-cli/internal/apperr"
 	"github.com/noahjenkins/unifi-cli/internal/client"
@@ -131,6 +132,9 @@ func (s *PortService) Get(ctx context.Context, deviceQuery string, portIdx int) 
 	if err := validatePortIndex(portIdx); err != nil {
 		return Port{}, err
 	}
+	if strings.TrimSpace(deviceQuery) == "" {
+		return Port{}, apperr.New(apperr.ValidationFailed, "identifier is required")
+	}
 	ports, err := s.List(ctx, deviceQuery)
 	if err != nil {
 		return Port{}, err
@@ -238,11 +242,10 @@ func canonicalPortOverrides(overrides []map[string]any) []map[string]any {
 	return canonical
 }
 
+// portMatchesInput does not check a cleared name, because the controller then
+// reports its own default name. The override document shows that it was cleared.
 func portMatchesInput(observed Port, in PortInput) bool {
 	if inputSetsPortName(in) && observed.Name != in.Name {
-		return false
-	}
-	if in.ClearName && observed.Name != "" {
 		return false
 	}
 	if in.SetPOE && observed.POE != in.POE {

@@ -11,7 +11,9 @@ All notable changes to this project are documented here. The format follows
 - Usage errors, such as an unknown command or flag, a wrong argument count, or
   a missing required flag, now print one line on stderr or, with `--json`, a
   schema-v1 failure envelope. They use `validation_failed` and exit with status
-  2. Earlier they printed nothing and exited with status 1.
+  2. Earlier they printed nothing and exited with status 1. An unknown
+  subcommand, such as `unifi device bogus`, is now a usage error too. Earlier
+  it printed the group's help and exited with status 0.
 - Network update and delete plans now include `isolation_enabled`,
   `internet_access_enabled`, and `cellular_backup_enabled` in `before` and
   `after`.
@@ -28,6 +30,10 @@ All notable changes to this project are documented here. The format follows
   `--vlan`, which it ignored earlier.
 - `firewall create` and `firewall update` treat `--action`, `--ip-version`, and
   `--protocol` values the same in any letter case.
+- `port get` rejects an empty device argument. Earlier it returned a port of
+  another device.
+- `port update --clear-name` no longer reports a conflict when the controller
+  shows its default port name after the custom name is cleared.
 
 ### Security
 

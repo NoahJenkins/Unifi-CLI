@@ -61,6 +61,9 @@ func TestUsageErrorsAreReported(t *testing.T) {
 		{"nested resource", []string{"switching", "lag", "get"}, "switching_lag", "get", "accepts 1 arg(s), received 0"},
 		{"nested resource group", []string{"radius", "profile", "--nosuchflag"}, "radius_profile", "usage", "unknown flag: --nosuchflag"},
 		{"command group", []string{"device", "--nosuchflag"}, "device", "usage", "unknown flag: --nosuchflag"},
+		{"unknown subcommand", []string{"device", "bogus"}, "device", "usage", "run 'unifi device --help' for usage"},
+		{"misspelled subcommand", []string{"device", "lsit"}, "device", "usage", "did you mean: list"},
+		{"unknown nested subcommand", []string{"switching", "lag", "bogus"}, "switching_lag", "usage", "unknown command"},
 		{"single-word command", []string{"doctor", "extra"}, "doctor", "doctor", "accepts no arguments"},
 		{"command validator", []string{"wlan", "create", "extra"}, "wlan", "create", "does not accept positional arguments"},
 	}
@@ -102,10 +105,21 @@ func TestUsageErrorsDoNotRepeatStrayValues(t *testing.T) {
 		{"login", "-p" + value},
 		{"login", "--file-fallback=" + value},
 		{"login", "--=" + value},
+		{"device", value},
+		{"device", "--json", value},
 	} {
 		stdout, stderr, code := executeForTest(t, args...)
 		if code != 2 || stdout+stderr == "" || strings.Contains(stdout+stderr, value) {
 			t.Errorf("%q: code %d, stdout %q, stderr %q", args, code, stdout, stderr)
+		}
+	}
+}
+
+func TestCommandGroupsStillShowHelp(t *testing.T) {
+	for _, args := range [][]string{{}, {"device"}, {"device", "--help"}, {"device", "bogus", "--help"}, {"help", "device"}, {"switching", "lag"}} {
+		stdout, stderr, code := executeForTest(t, args...)
+		if code != 0 || stderr != "" || !strings.Contains(stdout, "Available Commands:") {
+			t.Errorf("%q: code %d, stdout %q, stderr %q, want help", args, code, stdout, stderr)
 		}
 	}
 }
