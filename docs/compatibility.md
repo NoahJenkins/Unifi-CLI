@@ -27,50 +27,17 @@ resolver, firewall, or fixed-IP mutation was run. The controller's self-signed
 certificate required the documented explicit `insecure: true` compatibility
 setting for this local test; verified TLS remains the default.
 
-Post-publication RC.2 installation verification found that tagged source
-installs reported `dev` only from the short root `--version` flag. RC.3 fixes
-that build-information path. It does not change controller API behavior or the
-live qualification conclusions above.
-
-RC.4 changes release documentation only. It corrects the stable release notes
-to identify the exact candidate used for unchanged-source promotion. It does
-not change controller or executable behavior.
-
-After the exact-filter firewall surface merged, two operator-reported 10.5.67
-apply attempts returned HTTP 400 before policy creation. Read-only before/after
-checks found no added or removed policy IDs. The published 10.4.57 OpenAPI
-request schema matches the CLI request document, including the integer
-`PORT_NUMBER`.
-As of 2026-08-29, Ubiquiti does not publish a 10.5.67 OpenAPI document, and the
-earlier CLI discarded the documented validation fields. Therefore there is not
-enough primary-source evidence to change the request body. The CLI now exposes
-only bounded, sanitized official validation `code` and `message` fields so a
-future authorized sacrificial-controller attempt can identify the difference.
-No controller request or live mutation was performed for this follow-up.
-
-Later, an operator-reported 10.6.109 exact-filter create returned
-`api.request.unknown-type-id` for `$.ipProtocolScope.protocolFilter.type`
-before creation. Read-only checks found no new policy. The published 10.4.57
-and 10.6.109 OpenAPI documents define the named protocol as a discriminator
-whose mapping keys are uppercase (`TCP`, `UDP`, `ICMP`, `ICMPV6`, and others).
-Earlier builds sent the lowercase CLI value (`tcp`), which is not a mapping
-key, so the earlier statement that the request matched the schema was wrong.
-Every other discriminator in the exact-filter request matches the published
-mapping keys. The CLI now sends the uppercase names. The controller reported
-the parent `type` path, so this cause is supported by the schema but is not yet
-confirmed by a successful live create. For `unknown-type-id` only, the CLI now
-keeps the rejected single-case schema token in the sanitized message.
-
-On 2026-10-29, a read-only inspection of the existing firewall policies on the
-same 10.6.109 controller found every named protocol stored as an uppercase
-`NAMED_PROTOCOL` name (`TCP`, `UDP`, `ICMP`, or `ICMPV6`). Existing policies
-also used the complete exact-filter document shape that the CLI sends: one
-`IP_ADDRESS` or `SUBNET` source item, one `IP_ADDRESS` destination item with
-one `PORT_NUMBER` port filter, a `NAMED_PROTOCOL` `TCP` filter, and action
-`ALLOW`. This read-only evidence supports the casing fix. It does not replace
-a successful create, which still requires a sacrificial controller. The
-inspection recorded only type names and counts; no identifiers, addresses, or
-payloads were kept.
+Exact-filter firewall create has not yet succeeded on a live controller.
+Networks 10.5.67 and 10.6.109 rejected operator-reported attempts before
+creation, and read-only checks found no new policy. The 10.6.109 error was
+`api.request.unknown-type-id` for `$.ipProtocolScope.protocolFilter.type`. The
+published 10.4.57 and 10.6.109 OpenAPI documents use uppercase mapping keys for
+named protocols (`TCP`, `UDP`, `ICMP`, `ICMPV6`, and others), but those builds
+sent lowercase names. Ubiquiti had published no 10.5.67 document as of
+2026-08-29. The CLI now sends the uppercase names. On 2026-10-29, a read-only
+inspection of existing 10.6.109 policies found uppercase names and the same
+exact-filter document shape that the CLI sends. This supports the fix but does
+not replace a successful create, which requires a sacrificial controller.
 
 The schema target is Ubiquiti's [UniFi Network 10.4.57 API
 reference](https://developer.ui.com/network/v10.4.57). Upstream documentation
@@ -114,22 +81,17 @@ binaries require macOS 13 Ventura or later.
 
 Reads preserve the schema-v1 CLI contract rather than exposing raw upstream
 documents. Official collection pages are validated strictly. Required detail
-fan-out for unfiltered port and resolver lists is capped at four workers and
-fails the entire command when any required detail fails.
+fan-out for unfiltered port, network, and resolver lists is capped at four
+workers and fails the entire command when any required detail fails.
 
 ## Known intentional limits
 
-- Network management transitions require every target-mode field; DHCP ranges
-  and controller defaults are never inferred.
-- Personal WiFi secrets are accepted only by hidden prompt or bounded stdin.
+See [Resource contracts and limits](../README.md#resource-contracts-and-limits)
+for each command's rules. These limits add to them.
+
 - Per-WLAN access-point broadcasting selection uses the official
   `broadcastingDeviceFilter` representation and remains an experimental WiFi
   update without sacrificial-controller live qualification.
-- DNS type changes are unsupported; update preserves the existing policy type.
-- SRV `--name` is the base domain; `--service` and `--protocol` provide the
-  underscore-prefixed SRV labels separately.
-- Firewall uses modern zones/policies and complete atomic ordering; classic
-  rulesets and partial order replacement are unsupported.
 - Firewall policy create supports only one exact source IPv4 address or one
   canonical source IPv4 subnet (`/8` through `/32`), one exact destination
   IPv4 address, and one exact TCP destination port when address filters are
@@ -140,18 +102,10 @@ fails the entire command when any required detail fails.
   controls remain unsupported create surfaces.
 - Exact firewall filter create is derived from the official 10.4.57 OpenAPI
   schema and is covered by reduced synthetic fixtures and repository tests.
-  Network 10.5.67 and 10.6.109 rejected operator-reported attempts before
-  creation. Those builds sent lowercase named-protocol discriminators; the
-  current build sends the official uppercase names. Read-only inspection of
-  existing 10.6.109 policies found the same document shape. A successful live
-  create has not yet confirmed this fix. It remains without sacrificial-controller
-  live qualification. The
-  source-subnet variant has the same status: it is derived from the official
+  No live create has succeeded yet; see [Supported target](#supported-target).
+  The source-subnet variant has the same status: it is derived from the official
   10.4.57 schema, it has no 10.5.67 schema evidence, and no live write was run.
 - Switching and RADIUS profiles are read-only.
-- Accepted action output does not claim asynchronous completion.
-- Fixed-IP list returns enabled reservations only. Get can report disabled
-  known-client state but hides an inactive historical address.
 - Fixed-IP set/clear supports known offline clients only when the legacy user
   record supplies an immutable ID and valid MAC. Clear also requires a stored
   network ID. When the record has no network ID, set requires an explicit
@@ -168,14 +122,6 @@ fails the entire command when any required detail fails.
   because the official switch-managed and unmanaged documents do not define it.
   An absent value means the site default; the CLI can set it to true or false
   but cannot reset it to the site default. No live network write has been run.
-- `network list` reads every official network detail to report subnet, DHCP,
-  domain, and mDNS state. It fails as a whole if any detail read fails.
-- Fixed-IP conflict checks cover enabled reservations and current connected
-  addresses. They cannot detect an offline device that uses an unrecorded
-  static address.
-- Named profiles contain non-secret connection settings only. `doctor` proves
-  local config and credential-source readiness; `auth status` remains the
-  online reachability and credential-validity check.
 
 ## Reporting a compatibility issue
 

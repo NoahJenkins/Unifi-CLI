@@ -38,43 +38,10 @@ Release notes live in `docs/releases/<tag>.md`. Each version moves the
 
 - [ ] Rebase and ensure hosted CI passes on the unchanged candidate commit.
 - [ ] Run GoReleaser 2.17.1 checks and smoke every generated platform artifact.
-- [ ] In an isolated job that never runs Syft or GoReleaser, cross-build all six
-      trusted binaries from the exact checkout with the release version,
-      commit, and commit-date linker values; generate an exact path, Git-mode,
-      and SHA-256 source manifest; seal those inputs; and expose the seal digest
-      as a job output. Generate and seal GoReleaser output in a separate job.
-      A third read-only job must validate both digests as exactly 64 lowercase
-      hexadecimal characters, verify both seals, safely extract the bundles
-      into disjoint `trusted` and `generated` roots, and reject archive members
-      outside each bundle's allowlisted namespace before comparing generated
-      artifacts with the isolated trusted inputs. Confirm its
-      `go run ./cmd/release-smoke --artifacts ... --expected-version "${RELEASE_TAG#v}" --expected-commit "$RELEASE_COMMIT" --trusted-binaries ... --trusted-source-manifest ...`
-      verifies the source archive, all six exact archive names and layouts,
-      their exhaustive SHA-256 entries, bound CycloneDX SBOMs, embedded build
-      settings, byte-for-byte equality between every archived executable and
-      its corresponding trusted cross-build, exact source-manifest equality,
-      and trusted Git hashes for LICENSE, README.md, and CHANGELOG.md inside
-      every platform archive before provenance attestation. The primary
-      artifact-set verifier does not execute untrusted archive content; after
-      equality is proven, the six native runner jobs extract their matching
-      archive and run the same four-command executable contract before release.
-- [ ] Confirm GoReleaser runs with `--skip=publish`, so artifact generation has
-      no contents-write, attestation, or OIDC authority. Bind
-      `GORELEASER_CURRENT_TAG` to the exact `RELEASE_TAG`, including when a
-      release candidate and stable tag point to the same commit. Every
-      transferred tar must match the producing job's SHA-256 output before
-      extraction. Reverify the sealed bundle before the six native runner
-      smokes, attestation, and publication staging. Pass all cross-job digests
-      through environment variables and validate them before comparison; never
-      interpolate them into shell source. The final contents-write job must
-      contain no third-party actions and must never execute code supplied by
-      an artifact:
-      it fetches the exact `RELEASE_COMMIT`, safely extracts the data-only
-      publication bundle, independently rebuilds all six trusted binaries and
-      the source manifest, reruns the complete artifact verifier, then executes
-      only the publisher from that exact commit. It uploads only the checksum
-      allowlist, downloads every draft asset by ID, and compares exact bytes
-      before making the release public. Any mismatch must leave a draft.
+- [ ] Confirm that every job of the release workflow passed for the exact tag and
+      commit. `release_pipeline_test.go` and `cmd/release-smoke` enforce the job
+      isolation, permissions, digests, and artifact checks. Any mismatch must
+      leave a draft.
 - [ ] Confirm the exact-tag preflight binds `RELEASE_TAG` to
       `RELEASE_COMMIT` and
       runs before Syft and GoReleaser and again immediately before publication.
@@ -97,11 +64,6 @@ Release notes live in `docs/releases/<tag>.md`. Each version moves the
       immutable tag commit as the release source and the newer workflow commit
       that defines the recovery build; default dispatch provenance alone names
       only the workflow commit and is insufficient.
-- [ ] Verify SHA-256 checksums, provenance, the source archive's exact full-commit
-      PAX binding, every SBOM's single exact archived-executable file component,
-      all reported SHA-1/SHA-256 values, and an exact library/version inventory
-      derived from each independently built trusted binary. Reject unrelated
-      file claims and setuid, setgid, and sticky archive entries.
 - [ ] Run the authenticated read-only live suite with verified TLS, or record
       the explicit `insecure: true` compatibility exception when the authorized
       local controller has a self-signed certificate.

@@ -86,14 +86,8 @@ Keep unrelated findings out of scope and report them separately.
 
 ## Development Loop
 
-For behavior changes:
-
-1. Add a focused failing regression that demonstrates the required contract.
-2. Confirm that it fails for the expected reason.
-3. Implement the smallest official-API-first change that makes it pass.
-4. Run focused tests, then the repository gates.
-5. Update current documentation when behavior, compatibility, risk, or output
-   contracts change.
+Follow the test-driven workflow in `CONTRIBUTING.md`. Confirm that each new
+regression test fails for the expected reason before you write the fix.
 
 Run these gates before reporting a repository change complete:
 
