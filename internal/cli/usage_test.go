@@ -2,20 +2,38 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/noahjenkins/unifi-cli/internal/authstore"
+	"github.com/noahjenkins/unifi-cli/internal/client"
+	"github.com/noahjenkins/unifi-cli/internal/config"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
 
-// executeForTest runs the CLI as main does and returns what it wrote.
+// executeForTest runs the CLI as main does and returns what it wrote. It keeps
+// every command away from the real profiles, saved keys and controllers.
 func executeForTest(t *testing.T, args ...string) (stdout, stderr string, code int) {
 	t.Helper()
-	oldArgs := os.Args
-	defer func() { os.Args = oldArgs }()
+	oldArgs, oldProfiles, oldAuth, oldClient := os.Args, newProfileStore, newAuthStore, newRuntimeClient
+	defer func() {
+		os.Args, newProfileStore, newAuthStore, newRuntimeClient = oldArgs, oldProfiles, oldAuth, oldClient
+	}()
+	configHome := t.TempDir()
+	newProfileStore = func() *config.ProfileStore {
+		return config.NewProfileStore(config.ProfileOptions{ConfigHome: configHome})
+	}
+	newAuthStore = func() authstore.Store {
+		t.Error("command opened the credential store")
+		return nil
+	}
+	newRuntimeClient = func(config.Config) (*client.Client, error) {
+		return nil, errors.New("command created a controller client")
+	}
 	os.Args = append([]string{"unifi"}, args...)
 	stdout, stderr, _ = captureProcessOutput(t, func() error {
 		code = Execute()
