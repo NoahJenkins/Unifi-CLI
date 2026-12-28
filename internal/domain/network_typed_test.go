@@ -204,7 +204,7 @@ func TestOfficialNetworkCompleteTransitionAppliesOneFullDocument(t *testing.T) {
 		if method != http.MethodPut || path != detailPath {
 			t.Fatalf("mutation = %s %s", method, path)
 		}
-		observed := cloneMutationTestValue(in).(map[string]any)
+		observed := cloneTestValue(in).(map[string]any)
 		observed["id"] = id
 		observed["default"] = false
 		observed["metadata"] = map[string]any{"origin": "USER"}
@@ -236,7 +236,7 @@ func TestOfficialNetworkCompleteTransitionAppliesOneFullDocument(t *testing.T) {
 			"dhcpConfiguration": map[string]any{"mode": "RELAY", "dhcpServerIpAddresses": []any{"198.51.100.10"}},
 		},
 	}
-	if !reflect.DeepEqual(puts[0].body, cloneMutationTestValue(want)) {
+	if !reflect.DeepEqual(puts[0].body, cloneTestValue(want)) {
 		t.Fatalf("transition body = %#v\nwant = %#v", puts[0].body, want)
 	}
 }
@@ -295,7 +295,7 @@ func TestOfficialNetworkTransitionKeepsPolicySettings(t *testing.T) {
 
 			detailPath := client.OfficialPath("sites", mutationSiteID, "networks", id)
 			api.mutate = func(_, _ string, in, out any) error {
-				observed := cloneMutationTestValue(in).(map[string]any)
+				observed := cloneTestValue(in).(map[string]any)
 				observed["id"] = id
 				api.details[detailPath] = observed
 				return copyTestJSON(observed, out)

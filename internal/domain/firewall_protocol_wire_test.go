@@ -71,10 +71,10 @@ func TestFirewallCreateSendsOfficialProtocolDiscriminators(t *testing.T) {
 
 func TestFirewallProtocolUpdateSendsOfficialUppercaseName(t *testing.T) {
 	api := newModernFirewallAPI(t)
-	updated := cloneFirewallMap(t, api.policies[0])
+	updated := cloneTestMap(api.policies[0])
 	mapFieldTest(mapFieldTest(updated, "ipProtocolScope"), "protocolFilter")["protocol"] = map[string]any{"name": "TCP"}
-	api.putResponse = cloneFirewallMap(t, updated)
-	api.details[client.OfficialPath("sites", firewallSiteID, "firewall", "policies", allowDNSPolicyID)] = cloneFirewallMap(t, updated)
+	api.putResponse = cloneTestMap(updated)
+	api.details[client.OfficialPath("sites", firewallSiteID, "firewall", "policies", allowDNSPolicyID)] = cloneTestMap(updated)
 	in := domain.FirewallInput{Protocol: "tcp", SetProtocol: true}
 
 	_, applyErr := domain.NewFirewallService(api).ApplyUpdate(context.Background(), allowDNSPolicyID, in)

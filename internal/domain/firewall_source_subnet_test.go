@@ -42,11 +42,11 @@ func TestFirewallExactCreateSendsOneOfficialSourceSubnet(t *testing.T) {
 	if len(posts) != 1 {
 		t.Fatalf("POST attempts = %d, want 1", len(posts))
 	}
-	wantBody := cloneFirewallMap(t, observed)
+	wantBody := cloneTestMap(observed)
 	delete(wantBody, "id")
 	delete(wantBody, "index")
 	delete(wantBody, "metadata")
-	if gotBody := cloneFirewallMap(t, posts[0].body.(map[string]any)); !reflect.DeepEqual(gotBody, wantBody) {
+	if gotBody := cloneTestMap(posts[0].body.(map[string]any)); !reflect.DeepEqual(gotBody, wantBody) {
 		t.Fatalf("source-subnet create body = %#v\nwant %#v", gotBody, wantBody)
 	}
 	if got.SourceFilter == nil || got.SourceFilter.IPAddressFilter == nil ||
@@ -174,7 +174,7 @@ func TestFirewallSourceSubnetVerificationFailsClosed(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			api := newModernFirewallAPI(t)
-			observed := cloneFirewallMap(t, exactSourceSubnetObservedPolicy())
+			observed := cloneTestMap(exactSourceSubnetObservedPolicy())
 			tt.mutate(observed)
 			api.postResponse = map[string]any{"id": createdPolicyID}
 			path := client.OfficialPath("sites", firewallSiteID, "firewall", "policies", createdPolicyID)

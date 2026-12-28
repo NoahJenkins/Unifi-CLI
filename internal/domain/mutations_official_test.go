@@ -54,7 +54,7 @@ func (f *officialMutationAPI) FetchOfficialObjects(_ context.Context, path strin
 
 func (f *officialMutationAPI) DoOfficial(_ context.Context, method, path string, in, out any) error {
 	f.mu.Lock()
-	f.official = append(f.official, officialMutationCall{method: method, path: path, body: cloneMutationTestValue(in)})
+	f.official = append(f.official, officialMutationCall{method: method, path: path, body: cloneTestValue(in)})
 	f.mu.Unlock()
 	if f.mutate != nil && method != http.MethodGet {
 		return f.mutate(method, path, in, out)
@@ -73,7 +73,7 @@ func (f *officialMutationAPI) DoOfficial(_ context.Context, method, path string,
 }
 
 func (f *officialMutationAPI) Do(_ context.Context, method, path string, in, out any) error {
-	f.legacy = append(f.legacy, officialMutationCall{method: method, path: path, body: cloneMutationTestValue(in)})
+	f.legacy = append(f.legacy, officialMutationCall{method: method, path: path, body: cloneTestValue(in)})
 	return errors.New("legacy endpoint used")
 }
 
@@ -87,15 +87,6 @@ func copyTestJSON(in, out any) error {
 
 func cloneTestMaps(in []map[string]any) []map[string]any {
 	var out []map[string]any
-	_ = copyTestJSON(in, &out)
-	return out
-}
-
-func cloneMutationTestValue(in any) any {
-	if in == nil {
-		return nil
-	}
-	var out any
 	_ = copyTestJSON(in, &out)
 	return out
 }
@@ -163,8 +154,8 @@ func TestOfficialNetworkUpdatePreservesCompleteWritableDocumentAndVerifies(t *te
 		if method != http.MethodPut || gotPath != path {
 			t.Fatalf("mutation = %s %s", method, gotPath)
 		}
-		body := cloneMutationTestValue(in).(map[string]any)
-		observed := cloneMutationTestValue(body).(map[string]any)
+		body := cloneTestValue(in).(map[string]any)
+		observed := cloneTestValue(body).(map[string]any)
 		observed["id"] = id
 		observed["default"] = false
 		observed["metadata"] = map[string]any{"origin": "USER", "configurable": true}
@@ -187,7 +178,7 @@ func TestOfficialNetworkUpdatePreservesCompleteWritableDocumentAndVerifies(t *te
 		t.Fatalf("PUT count = %d, want 1", len(puts))
 	}
 	body := puts[0].body.(map[string]any)
-	expected := cloneMutationTestValue(officialNetworkDocument()).(map[string]any)
+	expected := cloneTestValue(officialNetworkDocument()).(map[string]any)
 	for _, responseOnly := range []string{"id", "default", "metadata"} {
 		if _, ok := body[responseOnly]; ok {
 			t.Fatalf("PUT retained response-only %q: %+v", responseOnly, body)
@@ -205,7 +196,7 @@ func TestOfficialNetworkMutationFailuresAreExplicitAndNeverRetried(t *testing.T)
 		api := networkMutationAPI()
 		createdID := "ffffffff-ffff-4fff-8fff-ffffffffffff"
 		api.mutate = func(method, path string, in, out any) error {
-			observed := cloneMutationTestValue(in).(map[string]any)
+			observed := cloneTestValue(in).(map[string]any)
 			observed["id"] = createdID
 			observed["default"] = false
 			observed["metadata"] = map[string]any{"origin": "USER"}
@@ -231,7 +222,7 @@ func TestOfficialNetworkMutationFailuresAreExplicitAndNeverRetried(t *testing.T)
 		api := networkMutationAPI()
 		createdID := "ffffffff-ffff-4fff-8fff-ffffffffffff"
 		api.mutate = func(method, path string, in, out any) error {
-			observed := cloneMutationTestValue(in).(map[string]any)
+			observed := cloneTestValue(in).(map[string]any)
 			observed["id"] = createdID
 			observed["mdnsForwardingEnabled"] = false
 			observed["ipv4Configuration"].(map[string]any)["hostIpAddress"] = "192.0.2.2"
@@ -413,7 +404,7 @@ func TestOfficialNetworkUpdateAllowsExplicitCurrentManagementWithOtherChanges(t 
 			api := networkMutationAPIForDocument(officialNetworkDocumentForManagement(current))
 			path := client.OfficialPath("sites", mutationSiteID, "networks", "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")
 			api.mutate = func(method, gotPath string, in, out any) error {
-				observed := cloneMutationTestValue(in).(map[string]any)
+				observed := cloneTestValue(in).(map[string]any)
 				observed["id"] = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
 				observed["default"] = false
 				observed["metadata"] = map[string]any{"origin": "USER"}
@@ -481,10 +472,7 @@ func officialWlanDocument() map[string]any {
 }
 
 func wlanMutationAPI() *officialMutationAPI {
-	doc := officialWlanDocument()
-	collection := client.OfficialPath("sites", mutationSiteID, "wifi", "broadcasts")
-	detail := client.OfficialPath("sites", mutationSiteID, "wifi", "broadcasts", doc["id"].(string))
-	return &officialMutationAPI{collections: map[string][]map[string]any{collection: {doc}}, details: map[string]map[string]any{detail: doc}}
+	return networklessWlanMutationAPI(officialWlanDocument())
 }
 
 func TestOfficialWlanUpdatePreservesCompleteWritableDocumentAndVerifies(t *testing.T) {
@@ -492,8 +480,8 @@ func TestOfficialWlanUpdatePreservesCompleteWritableDocumentAndVerifies(t *testi
 	id := "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
 	path := client.OfficialPath("sites", mutationSiteID, "wifi", "broadcasts", id)
 	api.mutate = func(method, gotPath string, in, out any) error {
-		body := cloneMutationTestValue(in).(map[string]any)
-		observed := cloneMutationTestValue(body).(map[string]any)
+		body := cloneTestValue(in).(map[string]any)
+		observed := cloneTestValue(body).(map[string]any)
 		observed["id"] = id
 		observed["metadata"] = map[string]any{"origin": "USER"}
 		api.details[path] = observed
@@ -539,7 +527,7 @@ func TestOfficialWlanUpdateConfiguresBroadcastingAccessPoints(t *testing.T) {
 			api := networklessWlanMutationAPI(doc)
 			path := client.OfficialPath("sites", mutationSiteID, "wifi", "broadcasts", id)
 			api.mutate = func(_ string, _ string, in, out any) error {
-				observed := cloneMutationTestValue(in).(map[string]any)
+				observed := cloneTestValue(in).(map[string]any)
 				observed["id"] = id
 				observed["metadata"] = map[string]any{"origin": "USER"}
 				if tt.name == "canonical APs" {
@@ -559,7 +547,7 @@ func TestOfficialWlanUpdateConfiguresBroadcastingAccessPoints(t *testing.T) {
 			if value, present := body["broadcastingDeviceFilter"]; !present || !reflect.DeepEqual(value, tt.want) {
 				t.Fatalf("broadcastingDeviceFilter = %#v, want %#v", body["broadcastingDeviceFilter"], tt.want)
 			}
-			unchanged := cloneMutationTestValue(doc).(map[string]any)
+			unchanged := cloneTestValue(doc).(map[string]any)
 			delete(unchanged, "id")
 			delete(unchanged, "metadata")
 			unchanged["broadcastingDeviceFilter"] = tt.want
@@ -651,7 +639,7 @@ func TestOfficialWlanBroadcastingSetOrderDoesNotCauseDrift(t *testing.T) {
 						if method != http.MethodPut || gotPath != path {
 							t.Fatal("unexpected mutation")
 						}
-						body := cloneMutationTestValue(in).(map[string]any)
+						body := cloneTestValue(in).(map[string]any)
 						if filter, present := body["broadcastingDeviceFilter"]; !present || filter != nil {
 							t.Fatal("reset did not send explicit null")
 						}
@@ -693,7 +681,7 @@ func TestOfficialWlanBroadcastingResetVerificationAcceptsOnlyAllAPScope(t *testi
 				if method != http.MethodPut {
 					t.Fatal("unexpected mutation")
 				}
-				body := cloneMutationTestValue(in).(map[string]any)
+				body := cloneTestValue(in).(map[string]any)
 				if filter, present := body["broadcastingDeviceFilter"]; !present || filter != nil {
 					t.Fatal("reset did not send explicit null")
 				}
@@ -843,7 +831,7 @@ func TestOfficialMutationVerificationRejectsMismatchedObservedIdentity(t *testin
 	t.Run("network create", func(t *testing.T) {
 		api := networkMutationAPI()
 		api.mutate = func(_ string, _ string, in, out any) error {
-			observed := cloneMutationTestValue(in).(map[string]any)
+			observed := cloneTestValue(in).(map[string]any)
 			observed["id"] = wrongID
 			api.details[client.OfficialPath("sites", mutationSiteID, "networks", createdID)] = observed
 			return copyTestJSON(map[string]any{"id": createdID}, out)
@@ -856,7 +844,7 @@ func TestOfficialMutationVerificationRejectsMismatchedObservedIdentity(t *testin
 		api := networkMutationAPI()
 		targetID := officialNetworkDocument()["id"].(string)
 		api.mutate = func(_ string, _ string, in, out any) error {
-			observed := cloneMutationTestValue(in).(map[string]any)
+			observed := cloneTestValue(in).(map[string]any)
 			observed["id"] = wrongID
 			api.details[client.OfficialPath("sites", mutationSiteID, "networks", targetID)] = observed
 			return copyTestJSON(observed, out)
@@ -868,7 +856,7 @@ func TestOfficialMutationVerificationRejectsMismatchedObservedIdentity(t *testin
 	t.Run("WLAN create", func(t *testing.T) {
 		api := wlanMutationAPI()
 		api.mutate = func(_ string, _ string, in, out any) error {
-			observed := cloneMutationTestValue(in).(map[string]any)
+			observed := cloneTestValue(in).(map[string]any)
 			observed["id"] = wrongID
 			api.details[client.OfficialPath("sites", mutationSiteID, "wifi", "broadcasts", createdID)] = observed
 			return copyTestJSON(map[string]any{"id": createdID}, out)
@@ -881,7 +869,7 @@ func TestOfficialMutationVerificationRejectsMismatchedObservedIdentity(t *testin
 		api := wlanMutationAPI()
 		targetID := officialWlanDocument()["id"].(string)
 		api.mutate = func(_ string, _ string, in, out any) error {
-			observed := cloneMutationTestValue(in).(map[string]any)
+			observed := cloneTestValue(in).(map[string]any)
 			observed["id"] = wrongID
 			api.details[client.OfficialPath("sites", mutationSiteID, "wifi", "broadcasts", targetID)] = observed
 			return copyTestJSON(observed, out)
@@ -940,7 +928,7 @@ func TestOfficialWlanCreateEmitsExactSupportedOpenAPISchema(t *testing.T) {
 			createdID := "ffffffff-ffff-4fff-8fff-ffffffffffff"
 			path := client.OfficialPath("sites", mutationSiteID, "wifi", "broadcasts", createdID)
 			api.mutate = func(method, gotPath string, in, out any) error {
-				observed := cloneMutationTestValue(in).(map[string]any)
+				observed := cloneTestValue(in).(map[string]any)
 				observed["id"] = createdID
 				api.details[path] = observed
 				return copyTestJSON(observed, out)
@@ -1020,7 +1008,7 @@ func TestOfficialWlanVerificationReordersOnlyDocumentedSetArrays(t *testing.T) {
 		api := networklessWlanMutationAPI(doc)
 		path := client.OfficialPath("sites", mutationSiteID, "wifi", "broadcasts", "cccccccc-cccc-4ccc-8ccc-cccccccccccc")
 		api.mutate = func(method, gotPath string, in, out any) error {
-			observed := cloneMutationTestValue(in).(map[string]any)
+			observed := cloneTestValue(in).(map[string]any)
 			observed["id"] = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
 			observed["metadata"] = map[string]any{"origin": "USER"}
 			observed["broadcastingFrequenciesGHz"] = []any{5.0, 2.4}
@@ -1046,7 +1034,7 @@ func TestOfficialWlanVerificationReordersOnlyDocumentedSetArrays(t *testing.T) {
 		api := networklessWlanMutationAPI(doc)
 		path := client.OfficialPath("sites", mutationSiteID, "wifi", "broadcasts", "cccccccc-cccc-4ccc-8ccc-cccccccccccc")
 		api.mutate = func(method, gotPath string, in, out any) error {
-			observed := cloneMutationTestValue(in).(map[string]any)
+			observed := cloneTestValue(in).(map[string]any)
 			observed["id"] = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
 			observed["metadata"] = map[string]any{"origin": "USER"}
 			days := observed["blackoutScheduleConfiguration"].(map[string]any)["days"].([]any)

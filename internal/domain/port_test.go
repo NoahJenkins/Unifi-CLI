@@ -110,11 +110,8 @@ func TestMergePortOverride(t *testing.T) {
 	}
 	// port 12 merged
 	m12 := merged[1]
-	if m12["port_idx"] != 12 && m12["port_idx"] != float64(12) {
-		// allow int or float depending on implementation
-		if idx, ok := asTestInt(m12["port_idx"]); !ok || idx != 12 {
-			t.Fatalf("port_idx = %v", m12["port_idx"])
-		}
+	if idx, ok := asTestInt(m12["port_idx"]); !ok || idx != 12 {
+		t.Fatalf("port_idx = %v", m12["port_idx"])
 	}
 	if m12["poe_mode"] != "off" {
 		t.Fatalf("poe_mode = %v", m12["poe_mode"])
@@ -563,22 +560,10 @@ func portOverridesFromBody(t *testing.T, body any) []map[string]any {
 		t.Fatalf("body type %T", body)
 	}
 	overrides, ok := m["port_overrides"].([]map[string]any)
-	if ok {
-		return overrides
-	}
-	raw, ok := m["port_overrides"].([]any)
 	if !ok {
 		t.Fatalf("port_overrides type %T in %+v", m["port_overrides"], m)
 	}
-	out := make([]map[string]any, 0, len(raw))
-	for _, r := range raw {
-		om, ok := r.(map[string]any)
-		if !ok {
-			t.Fatalf("override entry type %T", r)
-		}
-		out = append(out, om)
-	}
-	return out
+	return overrides
 }
 
 func callSummary(calls []portCall) []string {

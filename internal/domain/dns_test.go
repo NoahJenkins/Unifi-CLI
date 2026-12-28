@@ -358,16 +358,8 @@ func TestDNSResolversSetPlanAndApply(t *testing.T) {
 		t.Fatalf("plan: %+v", p)
 	}
 	after, _ := p.Changes[0].After.(map[string]any)
-	dnsAfter, _ := after["dns"].([]string)
-	if len(dnsAfter) != 2 || dnsAfter[0] != "9.9.9.9" {
-		// allow []any from JSON-shaped maps
-		if arr, ok := after["dns"].([]any); ok {
-			if len(arr) != 2 || arr[0] != "9.9.9.9" {
-				t.Fatalf("after dns: %+v", after["dns"])
-			}
-		} else if len(dnsAfter) != 2 {
-			t.Fatalf("after dns: %+v", after["dns"])
-		}
+	if !reflect.DeepEqual(after["dns"], servers) {
+		t.Fatalf("after dns: %+v", after["dns"])
 	}
 
 	got, err := svc.ApplySetResolvers(ctx, "LAN", servers)
@@ -417,21 +409,8 @@ func TestDNSResolversSetClearsDNSNameserversOnIoT(t *testing.T) {
 	if body["dhcpd_dns_1"] != "1.1.1.1" || body["dhcpd_dns_2"] != "8.8.8.8" {
 		t.Fatalf("dhcpd body: %+v", body)
 	}
-	ns, ok := body["dns_nameservers"]
-	if !ok {
-		t.Fatalf("dns_nameservers missing from body: %+v", body)
-	}
-	switch v := ns.(type) {
-	case []string:
-		if len(v) != 2 || v[0] != "1.1.1.1" || v[1] != "8.8.8.8" {
-			t.Fatalf("dns_nameservers: %+v", v)
-		}
-	case []any:
-		if len(v) != 2 || v[0] != "1.1.1.1" || v[1] != "8.8.8.8" {
-			t.Fatalf("dns_nameservers: %+v", v)
-		}
-	default:
-		t.Fatalf("dns_nameservers type %T: %+v", ns, ns)
+	if !reflect.DeepEqual(body["dns_nameservers"], servers) {
+		t.Fatalf("dns_nameservers: %#v", body["dns_nameservers"])
 	}
 
 	// Simulate controller state after PUT so list agrees with set.

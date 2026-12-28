@@ -4,10 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"os"
-	"path/filepath"
 	"reflect"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -79,26 +76,8 @@ func cloneDNSMaps(in []map[string]any) []map[string]any {
 	return out
 }
 
-func officialDNSFixture(t *testing.T) []map[string]any {
-	t.Helper()
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("caller")
-	}
-	path := filepath.Join(filepath.Dir(file), "..", "client", "fixtures", "official", "dns-policies-all-types.json")
-	body, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var page struct{ Data []map[string]any }
-	if err := json.Unmarshal(body, &page); err != nil {
-		t.Fatal(err)
-	}
-	return page.Data
-}
-
 func TestDNSListUsesOfficialCollectionFetcherAndPreservesAllPolicyFields(t *testing.T) {
-	api := &stableDNSAPI{records: officialDNSFixture(t)}
+	api := &stableDNSAPI{records: officialFixtureData(t, "dns-policies-all-types.json")}
 	records, err := domain.NewDNSService(api).List(context.Background())
 	if err != nil {
 		t.Fatal(err)

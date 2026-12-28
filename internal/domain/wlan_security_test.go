@@ -82,7 +82,7 @@ func TestOfficialWlanCreateBuildsEveryApprovedSecurityVariant(t *testing.T) {
 			createdID := "ffffffff-ffff-4fff-8fff-ffffffffffff"
 			path := client.OfficialPath("sites", mutationSiteID, "wifi", "broadcasts", createdID)
 			api.mutate = func(method, gotPath string, in, out any) error {
-				observed := cloneMutationTestValue(in).(map[string]any)
+				observed := cloneTestValue(in).(map[string]any)
 				observed["id"] = createdID
 				api.details[path] = observed
 				return copyTestJSON(observed, out)
@@ -95,7 +95,7 @@ func TestOfficialWlanCreateBuildsEveryApprovedSecurityVariant(t *testing.T) {
 				t.Fatalf("POSTs = %#v", posts)
 			}
 			body := posts[0].body.(map[string]any)
-			if !reflect.DeepEqual(body["securityConfiguration"], cloneMutationTestValue(tt.wantSecurity)) {
+			if !reflect.DeepEqual(body["securityConfiguration"], cloneTestValue(tt.wantSecurity)) {
 				t.Fatalf("security body = %#v\nwant = %#v", body["securityConfiguration"], tt.wantSecurity)
 			}
 			if body["channel2gLockedTo6"] != false || body["dtimPeriod2gLockedTo3"] != false {
@@ -132,7 +132,7 @@ func TestOfficialWlanAdvancedSecurityUpdatePreservesDocumentAndPlanState(t *test
 	id := "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
 	path := client.OfficialPath("sites", mutationSiteID, "wifi", "broadcasts", id)
 	api.mutate = func(method, gotPath string, in, out any) error {
-		observed := cloneMutationTestValue(in).(map[string]any)
+		observed := cloneTestValue(in).(map[string]any)
 		observed["id"] = id
 		observed["metadata"] = map[string]any{"origin": "USER"}
 		api.details[path] = observed

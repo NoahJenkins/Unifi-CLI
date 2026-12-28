@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -220,6 +219,20 @@ func (f *officialReadAPI) legacyRequests(method string) []officialTestRequest {
 	return out
 }
 
+// legacyFixture reads the data field of a legacy response fixture.
+func legacyFixture(t *testing.T, name string) []map[string]any {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("..", "client", "fixtures", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var raw []map[string]any
+	if err := client.DecodeData(b, &raw); err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
 func officialFixtureData(t *testing.T, name string) []map[string]any {
 	t.Helper()
 	var page struct {
@@ -238,12 +251,7 @@ func officialFixtureObject(t *testing.T, name string) map[string]any {
 
 func readOfficialFixture(t *testing.T, name string, out any) {
 	t.Helper()
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("caller")
-	}
-	path := filepath.Join(filepath.Dir(file), "..", "client", "fixtures", "official", name)
-	b, err := os.ReadFile(path)
+	b, err := os.ReadFile(filepath.Join("..", "client", "fixtures", "official", name))
 	if err != nil {
 		t.Fatal(err)
 	}
