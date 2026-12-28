@@ -128,14 +128,15 @@ func TestReadGitBlobBatchAcceptsOnlyTheRequestedBlobs(t *testing.T) {
 			t.Errorf("digest %d = %s, want %s", i, digests[i], want)
 		}
 	}
+	// Each case is complete apart from its one defect.
+	rest := second + " blob 0\n\n"
 	for name, output := range map[string]string{
-		"missing object":     first + " missing\n",
-		"other object":       second + " blob 3\none\n",
-		"not a blob":         first + " tree 3\none\n",
-		"negative size":      first + " blob -1\n\n",
-		"oversized blob":     fmt.Sprintf("%s blob %d\n", first, maxReleaseEntryBytes+1),
+		"missing object":     first + " missing\n" + rest,
+		"other object":       second + " blob 3\none\n" + rest,
+		"not a blob":         first + " tree 3\none\n" + rest,
+		"negative size":      first + " blob -1\n\n" + rest,
 		"truncated content":  first + " blob 3\non",
-		"unterminated blob":  first + " blob 3\nonetwo",
+		"unterminated blob":  first + " blob 3\nonex" + rest,
 		"truncated batch":    first + " blob 3\none\n",
 		"data after last":    valid + "x",
 		"empty batch output": "",
@@ -143,6 +144,10 @@ func TestReadGitBlobBatchAcceptsOnlyTheRequestedBlobs(t *testing.T) {
 		if _, err := readGitBlobBatch(strings.NewReader(output), []string{first, second}); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+	oversized := fmt.Sprintf("%s blob %d\n", first, maxReleaseEntryBytes+1)
+	if _, err := readGitBlobBatch(strings.NewReader(oversized), []string{first}); err == nil || !strings.Contains(err.Error(), "exceeds") {
+		t.Errorf("oversized blob error = %v, want a size limit error", err)
 	}
 }
 
