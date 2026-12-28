@@ -115,6 +115,37 @@ func TestBuildTrustedSourceManifestUsesExactGitCommitObjects(t *testing.T) {
 	t.Fatal("trusted source manifest omitted README.md")
 }
 
+func TestReadGitBlobBatchAcceptsOnlyTheRequestedBlobs(t *testing.T) {
+	first, second := strings.Repeat("a", 40), strings.Repeat("b", 40)
+	valid := first + " blob 3\none\n" + second + " blob 0\n\n"
+	digests, err := readGitBlobBatch(strings.NewReader(valid), []string{first, second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, content := range []string{"one", ""} {
+		sum := sha256.Sum256([]byte(content))
+		if want := hex.EncodeToString(sum[:]); digests[i] != want {
+			t.Errorf("digest %d = %s, want %s", i, digests[i], want)
+		}
+	}
+	for name, output := range map[string]string{
+		"missing object":     first + " missing\n",
+		"other object":       second + " blob 3\none\n",
+		"not a blob":         first + " tree 3\none\n",
+		"negative size":      first + " blob -1\n\n",
+		"oversized blob":     fmt.Sprintf("%s blob %d\n", first, maxReleaseEntryBytes+1),
+		"truncated content":  first + " blob 3\non",
+		"unterminated blob":  first + " blob 3\nonetwo",
+		"truncated batch":    first + " blob 3\none\n",
+		"data after last":    valid + "x",
+		"empty batch output": "",
+	} {
+		if _, err := readGitBlobBatch(strings.NewReader(output), []string{first, second}); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
 func cloneFixtureBinaries(in map[target][]byte) map[target][]byte {
 	out := make(map[target][]byte, len(in))
 	for key, value := range in {

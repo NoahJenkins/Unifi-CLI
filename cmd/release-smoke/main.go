@@ -3,6 +3,7 @@ package main
 import (
 	"archive/tar"
 	"archive/zip"
+	"bufio"
 	"bytes"
 	"compress/gzip"
 	"context"
@@ -23,6 +24,7 @@ import (
 	"regexp"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -829,7 +831,7 @@ func buildTrustedSourceManifest(ctx context.Context, root, commit string) (sourc
 	}
 	manifest := sourceManifest{SchemaVersion: "1", Commit: commit}
 	seen := make(map[string]struct{})
-	var aggregate int64
+	var objectIDs []string
 	for _, raw := range bytes.Split(tree, []byte{0}) {
 		if len(raw) == 0 {
 			continue
@@ -853,18 +855,18 @@ func buildTrustedSourceManifest(ctx context.Context, root, commit string) (sourc
 		if len(manifest.Files) >= maxReleaseSourceEntries {
 			return sourceManifest{}, fmt.Errorf("source commit exceeds maximum of %d files", maxReleaseSourceEntries)
 		}
-		digest, size, err := hashGitBlob(ctx, root, objectID)
-		if err != nil {
-			return sourceManifest{}, fmt.Errorf("hash source file %q: %w", path, err)
-		}
-		if aggregate > maxReleaseExpandedBytes-size {
-			return sourceManifest{}, fmt.Errorf("source commit exceeds expanded byte limit")
-		}
-		aggregate += size
-		manifest.Files = append(manifest.Files, sourceManifestEntry{Path: path, Mode: mode, SHA256: digest})
+		objectIDs = append(objectIDs, objectID)
+		manifest.Files = append(manifest.Files, sourceManifestEntry{Path: path, Mode: mode})
 	}
 	if len(manifest.Files) == 0 {
 		return sourceManifest{}, fmt.Errorf("source commit has no files")
+	}
+	digests, err := hashGitBlobs(ctx, root, objectIDs)
+	if err != nil {
+		return sourceManifest{}, fmt.Errorf("hash source files: %w", err)
+	}
+	for i, digest := range digests {
+		manifest.Files[i].SHA256 = digest
 	}
 	slices.SortFunc(manifest.Files, func(a, b sourceManifestEntry) int { return strings.Compare(a.Path, b.Path) })
 	return manifest, nil
@@ -897,32 +899,78 @@ func gitOutput(ctx context.Context, root string, limit int64, args ...string) ([
 	return data, nil
 }
 
-func hashGitBlob(ctx context.Context, root, objectID string) (string, int64, error) {
-	cmd := exec.CommandContext(ctx, "git", "-C", root, "cat-file", "blob", objectID)
+// hashGitBlobs returns the SHA-256 of each blob, in order. One Git process
+// serves every blob, because a process for each file dominates the run time on
+// Windows.
+func hashGitBlobs(ctx context.Context, root string, objectIDs []string) ([]string, error) {
+	cmd := exec.CommandContext(ctx, "git", "-C", root, "cat-file", "--batch", "--buffer")
+	cmd.Stdin = strings.NewReader(strings.Join(objectIDs, "\n") + "\n")
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		return "", 0, err
+		return nil, err
 	}
 	if err := cmd.Start(); err != nil {
-		return "", 0, err
+		return nil, err
 	}
-	hash := sha256.New()
-	size, readErr := io.Copy(hash, io.LimitReader(contextReader{ctx: ctx, reader: stdout}, maxReleaseEntryBytes+1))
+	digests, readErr := readGitBlobBatch(contextReader{ctx: ctx, reader: stdout}, objectIDs)
 	if readErr != nil {
 		_ = cmd.Process.Kill()
 		_ = cmd.Wait()
-		return "", 0, readErr
+		return nil, readErr
 	}
-	if size > maxReleaseEntryBytes {
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
-		return "", 0, fmt.Errorf("Git blob exceeds %d bytes", maxReleaseEntryBytes)
+	if err := cmd.Wait(); err != nil {
+		return nil, err
 	}
-	waitErr := cmd.Wait()
-	if waitErr != nil {
-		return "", 0, waitErr
+	return digests, nil
+}
+
+// readGitBlobBatch reads `git cat-file --batch` output. Each record is a
+// "<object> <type> <size>" line, the content, and a newline. Anything else
+// than exactly the requested blobs in order is an error.
+func readGitBlobBatch(output io.Reader, objectIDs []string) ([]string, error) {
+	reader := bufio.NewReader(output)
+	digests := make([]string, 0, len(objectIDs))
+	var aggregate int64
+	for _, objectID := range objectIDs {
+		header, err := reader.ReadSlice('\n')
+		if err != nil {
+			return nil, fmt.Errorf("read Git blob header: %w", noEOF(err))
+		}
+		fields := strings.Fields(string(header))
+		if len(fields) != 3 || fields[0] != objectID || fields[1] != "blob" {
+			return nil, fmt.Errorf("unexpected Git batch record for blob %s", objectID)
+		}
+		size, err := strconv.ParseInt(fields[2], 10, 64)
+		if err != nil || size < 0 {
+			return nil, fmt.Errorf("invalid Git blob size for %s", objectID)
+		}
+		if size > maxReleaseEntryBytes {
+			return nil, fmt.Errorf("Git blob exceeds %d bytes", maxReleaseEntryBytes)
+		}
+		if aggregate > maxReleaseExpandedBytes-size {
+			return nil, fmt.Errorf("source commit exceeds expanded byte limit")
+		}
+		aggregate += size
+		hash := sha256.New()
+		if _, err := io.CopyN(hash, reader, size); err != nil {
+			return nil, fmt.Errorf("read Git blob %s: %w", objectID, noEOF(err))
+		}
+		if end, err := reader.ReadByte(); err != nil || end != '\n' {
+			return nil, fmt.Errorf("Git blob %s is not terminated", objectID)
+		}
+		digests = append(digests, hex.EncodeToString(hash.Sum(nil)))
 	}
-	return hex.EncodeToString(hash.Sum(nil)), size, nil
+	if _, err := reader.ReadByte(); err != io.EOF {
+		return nil, fmt.Errorf("unexpected data after the last Git blob")
+	}
+	return digests, nil
+}
+
+func noEOF(err error) error {
+	if err == io.EOF {
+		return io.ErrUnexpectedEOF
+	}
+	return err
 }
 
 func loadTrustedSourceManifest(dist, path, expectedCommit string) (sourceManifest, error) {
