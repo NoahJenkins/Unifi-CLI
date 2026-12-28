@@ -124,14 +124,11 @@ development. Keep reports private, redacted, and uncommitted.
 - Treat `docs/superpowers/` as dated decision records. Current root and
   compatibility documentation takes precedence.
 
-Dependabot patch and minor updates are grouped by ecosystem. Go module
-security updates are grouped separately, and all GitHub Actions updates share
-one weekly group. Both ecosystems wait 3 days after a release before proposing
-it. Major Go module updates and changes that affect controller wire behavior
-require manual review; they get the `needs-review` label. Dependabot patch,
-minor, and GitHub Actions updates enable squash auto-merge and wait for the
-required checks. The auto-merge workflow uses only `GITHUB_TOKEN`, so there is
-no token to renew, and it does not approve pull requests.
+Dependency updates that affect controller wire behavior require manual review.
+Moving to a new Go minor is a manual edit of `go.mod` and the `go-version` lines
+in the workflows. See
+[Dependency updates](docs/maintainers/dependabot-recovery.md) for the automated
+path.
 
 Release workflows pin every action to a full 40-character commit SHA.
 `release_pipeline_test.go` checks that pin shape and which release actions
@@ -139,35 +136,13 @@ are present. It does not require one specific SHA, so an Actions update can
 pass without editing the test. Keep the release job permissions and the other
 release-contract assertions.
 
-The `go` directive in `go.mod` names the Go minor version (`go 1.27.0`).
-CI, govulncheck, and release builds select the newest patch of that minor with
-`setup-go` (`go-version: 1.27.x`, `check-latest: true`), so patch releases need
-no pull request. Moving to a new Go minor is a manual edit of `go.mod` and the
-`go-version` lines in the workflows. See
-[Dependency updates](docs/maintainers/dependabot-recovery.md) for the current
-path and the leftover GitHub configuration.
-
 ## CI runner preparation
 
 All CI, release, and dependency auto-merge workflows run on GitHub-hosted
 runners. The repository has no self-hosted runner pool.
 
-CI caches Go modules and build outputs. The platform test and fuzz jobs use
-their own pinned actions/cache keys and fall back to the newest older cache when
-go.sum changes. Other jobs use the setup-go cache and its go.sum key. Platform
-test jobs reuse compiled packages, never test results. The Windows test job
-keeps both Go caches in the runner's temporary directory, which is on a faster
-drive than the default location. Go setup stops after 3 minutes. CI Go jobs
-and the six release jobs that use setup-go resolve project modules in a
-separate 5-minute step. The write-capable publisher keeps its single-shell
-security boundary and runs a 5-minute module-download command before its Go
-verification commands, without GH_TOKEN. The publisher still has its existing
-10-minute job limit. Linux Secret Service installation also stops after
-5 minutes. A cache miss remains supported. Test, race, coverage, fuzz, native
-keyring and release smoke coverage remain unchanged, including the 40-minute
-platform test ceiling.
-Do not retry timed-out setup automatically or increase its deadline for a green
-result. Validate Actions locally in a full clone before one hosted batch.
+The workflow files hold the cache settings and time limits. Do not retry
+timed-out setup automatically or increase its deadline for a green result.
 
 ## Security reports
 
