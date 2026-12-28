@@ -534,6 +534,7 @@ func (s *FirewallService) Create(ctx context.Context, in FirewallInput) (plan.Pl
 }
 
 func (s *FirewallService) PrepareCreate(ctx context.Context, in FirewallInput) (plan.Plan, FirewallCreateBinding, error) {
+	in = normalizeFirewallEnums(in)
 	if err := validateFirewallCreate(in); err != nil {
 		return plan.Plan{}, FirewallCreateBinding{}, err
 	}
@@ -577,6 +578,7 @@ func (s *FirewallService) ObserveCreateBinding(ctx context.Context, binding Fire
 }
 
 func (s *FirewallService) ApplyCreateBound(ctx context.Context, in FirewallInput, binding FirewallCreateBinding) (FirewallRule, error) {
+	in = normalizeFirewallEnums(in)
 	if err := validateFirewallCreate(in); err != nil {
 		return FirewallRule{}, err
 	}
@@ -976,6 +978,7 @@ func (s *FirewallService) applyReorder(ctx context.Context, in FirewallReorder, 
 }
 
 func (s *FirewallService) prepareUpdate(ctx context.Context, query string, in FirewallInput) (firewallPolicyDocument, map[string]any, error) {
+	in = normalizeFirewallEnums(in)
 	if err := validateFirewallUpdate(in); err != nil {
 		return firewallPolicyDocument{}, nil, err
 	}
@@ -1798,7 +1801,32 @@ func validateFirewallUpdate(in FirewallInput) error {
 	return validateFirewallFields(in, false)
 }
 
+// normalizeFirewallEnums lowercases the enum values, which validateEnum accepts
+// in any letter case, because every later comparison expects lowercase.
+func normalizeFirewallEnums(in FirewallInput) FirewallInput {
+	in.Action = strings.ToLower(in.Action)
+	in.IPVersion = strings.ToLower(in.IPVersion)
+	in.Protocol = strings.ToLower(in.Protocol)
+	return in
+}
+
 func validateFirewallFields(in FirewallInput, create bool) error {
+	// An explicit empty value is a mistake, such as an unset shell variable.
+	// It must not select the widest match.
+	for _, field := range []struct {
+		set         bool
+		name, value string
+	}{
+		{in.SetAction, "firewall action", in.Action},
+		{in.SetIPVersion, "firewall IP version", in.IPVersion},
+		{in.SetProtocol, "firewall protocol", in.Protocol},
+	} {
+		if field.set {
+			if err := validateRequired(field.name, field.value); err != nil {
+				return err
+			}
+		}
+	}
 	if err := validateEnum("firewall action", in.Action, "allow", "block", "reject"); err != nil {
 		return err
 	}

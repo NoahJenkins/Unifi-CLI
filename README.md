@@ -533,7 +533,8 @@ single-case schema token of at most 23 characters, such as `'tcp'` or
 CLI sent. The controller does not return the allowed values; compare the
 rejected value with the official OpenAPI mapping for the reported path.
 
-Protocol flags are lowercase on the command line and in CLI output. Writes
+Action, IP-version, and protocol values are lowercase in CLI output and are
+accepted in any letter case. An explicitly empty value is rejected. Writes
 send the official uppercase discriminators: `NAMED_PROTOCOL` with `TCP`,
 `UDP`, `ICMP`, or `ICMPV6`, and `PRESET` with `TCP_UDP`. For example,
 `--ip-version ipv4 --protocol tcp` sends this `ipProtocolScope`:
