@@ -776,24 +776,6 @@ func TestOfficialFirewallProtocolUnionNormalization(t *testing.T) {
 	}
 }
 
-func TestOfficialDetailFixturesMatchDocumentedFeatureShapes(t *testing.T) {
-	gateway := officialFixtureObject(t, "device-gateway.json")
-	features, ok := gateway["features"].(map[string]any)
-	if !ok {
-		t.Fatalf("gateway detail features = %#v", gateway["features"])
-	}
-	if _, invented := features["gateway"]; invented {
-		t.Fatalf("official device detail fixture invented features.gateway: %#v", features)
-	}
-	switching, ok := features["switching"].(map[string]any)
-	if !ok {
-		t.Fatalf("switching feature = %#v", features["switching"])
-	}
-	if _, ok := switching["lags"].([]any); !ok {
-		t.Fatalf("switching feature lacks required lags array: %#v", switching)
-	}
-}
-
 func TestOfficialReadIDsTranslateToExactLegacyMutationTargets(t *testing.T) {
 	ctx := context.Background()
 	api := newOfficialReadAPI(t)

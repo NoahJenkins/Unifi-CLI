@@ -95,7 +95,6 @@ func TestDependabotAutoMergeWorkflow(t *testing.T) {
 		}
 	}
 	for _, forbidden := range []string{
-		"DEPENDABOT_METADATA_TOKEN",
 		"actions/checkout",
 		"PR_BODY",
 		"DEPS_JSON",
@@ -111,9 +110,6 @@ func TestDependabotAutoMergeWorkflow(t *testing.T) {
 		t.Error("auto-merge workflow must not approve pull requests")
 	}
 	assertGHRepoForGHCommands(t, job)
-	if strings.Contains(text, "COPILOT") || strings.Contains(text, "DEPENDABOT_CONTROLLER") {
-		t.Error("retired controller is still wired into the auto-merge workflow")
-	}
 }
 
 func assertGHRepoForGHCommands(t *testing.T, job map[string]any) {

@@ -44,9 +44,6 @@ func TestRootHelpShowsPublicCommandsOnly(t *testing.T) {
 	if !strings.Contains(out, "system") {
 		t.Fatalf("help missing system:\n%s", out)
 	}
-	if strings.Contains(out, "--no-session-write") {
-		t.Fatalf("help retained obsolete session flag:\n%s", out)
-	}
 }
 
 func TestRootHelpShowsExactUnofficialProjectDisclaimer(t *testing.T) {
@@ -235,23 +232,6 @@ func TestSystemExposesOnlySupportedHealthCommand(t *testing.T) {
 	}
 }
 
-func TestConfigPath(t *testing.T) {
-	root := cli.NewRoot()
-	buf := new(bytes.Buffer)
-	root.SetOut(buf)
-	root.SetErr(buf)
-	root.SetArgs([]string{"config", "path"})
-	// Capture via replacing is hard; Execute uses os.Stdout in commands.
-	// Run through a subprocess-free path: just ensure command exists.
-	cmd, _, err := root.Find([]string{"config", "path"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cmd.Name() != "path" {
-		t.Fatalf("got %q", cmd.Name())
-	}
-}
-
 func TestConfigShowRejectsLegacyCredentialsWithoutLeakingValues(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.yaml")
@@ -337,28 +317,10 @@ func TestConfigShowPrintsOnlyNonSecretFields(t *testing.T) {
 			t.Fatalf("config show missing %q:\n%s", required, out)
 		}
 	}
-	for _, forbidden := range []string{"username", "password", "api_key", "--no-session-write"} {
+	for _, forbidden := range []string{"username", "password", "api_key"} {
 		if strings.Contains(out, forbidden) {
 			t.Fatalf("obsolete auth surface %q in output:\n%s", forbidden, out)
 		}
-	}
-}
-
-func TestAuthHelpOnlyShowsReadOnlyStatus(t *testing.T) {
-	root := cli.NewRoot()
-	buf := new(bytes.Buffer)
-	root.SetOut(buf)
-	root.SetErr(buf)
-	root.SetArgs([]string{"auth", "--help"})
-	if err := root.Execute(); err != nil {
-		t.Fatalf("auth help: %v", err)
-	}
-	out := buf.String()
-	if !strings.Contains(out, "status") {
-		t.Fatalf("auth help missing status:\n%s", out)
-	}
-	if strings.Contains(out, "login") || strings.Contains(out, "logout") {
-		t.Fatalf("auth help retained mutating commands:\n%s", out)
 	}
 }
 

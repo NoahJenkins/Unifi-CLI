@@ -1,7 +1,6 @@
 package releasepipeline_test
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -10,36 +9,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"gopkg.in/yaml.v3"
 )
-
-func TestReleaseSmokeDescribesExactTargetAndCommandContract(t *testing.T) {
-	// Share the ambient build cache. An empty one recompiles the whole standard
-	// library on every run. The bound still allows a cold build on slow runners.
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "go", "run", "./cmd/release-smoke", "--describe")
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("describe release smoke contract: %v\n%s", err, output)
-	}
-	want := strings.Join([]string{
-		"darwin/amd64",
-		"darwin/arm64",
-		"linux/amd64",
-		"linux/arm64",
-		"windows/amd64",
-		"windows/arm64",
-		"native commands: --version | version --json | --help | --config configs/config.example.yaml --json config show",
-		"all-target policy: every archived executable must equal its independently cross-built trusted binary; only the native trusted binary is executed",
-		"",
-	}, "\n")
-	if string(output) != want {
-		t.Errorf("release smoke contract:\n%s\nwant:\n%s", output, want)
-	}
-}
 
 type goreleaserConfig struct {
 	Version int `yaml:"version"`

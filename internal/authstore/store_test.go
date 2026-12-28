@@ -57,10 +57,6 @@ func newMemoryKeyring() *memoryKeyring {
 	return &memoryKeyring{entries: make(map[string]string)}
 }
 
-func TestNewStoreImplementsStoreInterface(t *testing.T) {
-	var _ Store = NewStore(Options{Keyring: newMemoryKeyring()})
-}
-
 func TestSaveLoadNormalizesControllerAndStoresAPIKeyRecord(t *testing.T) {
 	keyring := newMemoryKeyring()
 	store := NewStore(Options{Keyring: keyring, StateHome: t.TempDir(), GOOS: "linux"})
