@@ -27,6 +27,16 @@ jobs:
         with:
           persist-credentials: false
 
+      # Windows runners have a slow system drive. The runner's temporary
+      # directory is on the fast drive, which restores the Go caches in half
+      # the time.
+      - name: keep Go caches on the fast Windows drive
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          echo "GOCACHE=$RUNNER_TEMP\go-build" >> "$GITHUB_ENV"
+          echo "GOMODCACHE=$RUNNER_TEMP\go-mod" >> "$GITHUB_ENV"
+
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         id: go
         timeout-minutes: 3
