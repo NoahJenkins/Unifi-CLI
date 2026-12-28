@@ -52,14 +52,19 @@ const (
 )
 
 var (
-	controllerErrorCodePattern   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9._-]{0,127}$`)
-	controllerSecretPattern      = regexp.MustCompile(`(?i)\b(api[-_ ]?key|authorization|bearer|token|password|passphrase|secret|cookie|csrf)\b\s*[:=]\s*(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;]+)`)
+	controllerErrorCodePattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9._-]{0,127}$`)
+	// Authorization and cookie values can hold several parts, so the rest of
+	// the message is redacted. Other keys may carry a prefix, as in x_passphrase.
+	controllerHeaderPattern      = regexp.MustCompile(`(?i)([a-z0-9_-]*(?:authorization|cookie)[a-z0-9_-]*)\s*[:=].*`)
+	controllerSecretPattern      = regexp.MustCompile(`(?i)([a-z0-9_-]*(?:api[-_ ]?key|bearer|token|password|passphrase|psk|secret|csrf)[a-z0-9_-]*)\s*[:=]\s*(?:"[^"\r\n]*"|'.*'|[^\s,;]+)`)
+	controllerBearerPattern      = regexp.MustCompile(`(?i)\b(bearer)\s+(?:"[^"\r\n]*"|'.*'|[^\s,;]+)`)
 	controllerURLPattern         = regexp.MustCompile(`(?i)https?://[^\s,;]+`)
 	controllerUUIDPattern        = regexp.MustCompile(`(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b`)
 	controllerMACPattern         = regexp.MustCompile(`(?i)\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b`)
 	controllerIPv4Pattern        = regexp.MustCompile(`\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?:/[0-9]{1,3})?\b`)
-	controllerIPv6Pattern        = regexp.MustCompile(`(?i)(?:\b[0-9a-f]{1,4})?(?::[0-9a-f]{0,4}){2,7}\b`)
-	controllerQuotedValuePattern = regexp.MustCompile("(?:\\\"[^\\\"\\r\\n]*\\\"|'[^'\\r\\n]*'|`[^`\\r\\n]*`)")
+	controllerIPv6Pattern        = regexp.MustCompile(`(?i)(?:\b[0-9a-f]{1,4})?(?::[0-9a-f]{0,4}){2,8}(?:/[0-9]{1,3})?`)
+	controllerQuotedValuePattern = regexp.MustCompile("(?:\\\"[^\\\"\\r\\n]*\\\"|`[^`\\r\\n]*`)")
+	controllerSingleQuotePattern = regexp.MustCompile(`'[^'\r\n]*'`)
 	controllerLongTokenPattern   = regexp.MustCompile(`\b[A-Za-z0-9_+/=-]{24,}\b`)
 	// controllerSchemaTypeIDPattern matches a single-case schema discriminator
 	// token, such as TCP or NAMED_PROTOCOL. It is shorter than a long token.
@@ -425,23 +430,76 @@ func sanitizeControllerErrorMessage(value string, keepSchemaTypeIDs bool) (strin
 		return "", false
 	}
 
+	value = controllerHeaderPattern.ReplaceAllString(value, "$1=[redacted]")
 	value = controllerSecretPattern.ReplaceAllString(value, "$1=[redacted]")
+	value = controllerBearerPattern.ReplaceAllString(value, "$1 [redacted]")
 	for _, pattern := range []*regexp.Regexp{
 		controllerURLPattern,
 		controllerUUIDPattern,
 		controllerMACPattern,
 		controllerIPv4Pattern,
 		controllerIPv6Pattern,
-		controllerQuotedValuePattern,
-		controllerLongTokenPattern,
 	} {
-		if pattern == controllerQuotedValuePattern && keepSchemaTypeIDs {
-			value = pattern.ReplaceAllStringFunc(value, redactQuotedNonSchemaTypeID)
-			continue
-		}
 		value = pattern.ReplaceAllString(value, "[redacted]")
 	}
+	redactQuoted := func(string) string { return "[redacted]" }
+	if keepSchemaTypeIDs {
+		redactQuoted = redactQuotedNonSchemaTypeID
+	}
+	value = controllerQuotedValuePattern.ReplaceAllStringFunc(value, redactQuoted)
+	value = redactSingleQuoted(value, redactQuoted)
+	value = controllerLongTokenPattern.ReplaceAllString(value, "[redacted]")
 	return strings.Join(strings.Fields(value), " "), true
+}
+
+// redactSingleQuoted applies redact to each single-quoted value. A quote that
+// follows a letter or digit is an apostrophe, not an opening quote, and an
+// apostrophe inside a value does not end it. A value without a closing quote
+// is redacted to the end of the message.
+func redactSingleQuoted(value string, redact func(string) string) string {
+	var out strings.Builder
+	for {
+		start := -1
+		for i := range value {
+			if value[i] == '\'' && !endsWithWordRune(value[:i]) {
+				start = i
+				break
+			}
+		}
+		if start < 0 {
+			out.WriteString(controllerSingleQuotePattern.ReplaceAllStringFunc(value, redact))
+			return out.String()
+		}
+		out.WriteString(controllerSingleQuotePattern.ReplaceAllStringFunc(value[:start], redact))
+		end := -1
+		for i := start + 1; i < len(value); i++ {
+			if value[i] != '\'' {
+				continue
+			}
+			if end >= 0 && !endsWithWordRune(value[:i]) {
+				break // The next quoted value starts here.
+			}
+			if !startsWithWordRune(value[i+1:]) {
+				end = i
+			}
+		}
+		if end < 0 {
+			out.WriteString("[redacted]")
+			return out.String()
+		}
+		out.WriteString(redact(value[start : end+1]))
+		value = value[end+1:]
+	}
+}
+
+func startsWithWordRune(value string) bool {
+	r, _ := utf8.DecodeRuneInString(value)
+	return unicode.IsLetter(r) || unicode.IsDigit(r)
+}
+
+func endsWithWordRune(value string) bool {
+	r, _ := utf8.DecodeLastRuneInString(value)
+	return unicode.IsLetter(r) || unicode.IsDigit(r)
 }
 
 func redactQuotedNonSchemaTypeID(quoted string) string {
