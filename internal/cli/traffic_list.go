@@ -61,11 +61,8 @@ func runTrafficListList() error {
 		return emitErr("traffic_list", "list", err)
 	}
 	items, err := domain.NewTrafficListService(rt.Client).List(context.Background())
-	if err != nil {
-		return emittedRuntimeError(rt, "traffic_list", "list", err)
-	}
-	if rt.JSON {
-		return emittedRuntimeCode(rt.Emit("traffic_list", "list", items, nil, nil))
+	if err != nil || rt.JSON {
+		return emitRead(rt, "traffic_list", "list", items, err)
 	}
 	rows := make([][]string, 0, len(items))
 	for _, item := range items {
@@ -80,11 +77,8 @@ func runTrafficListGet(query string) error {
 		return emitErr("traffic_list", "get", err)
 	}
 	item, err := domain.NewTrafficListService(rt.Client).Get(context.Background(), query)
-	if err != nil {
-		return emittedRuntimeError(rt, "traffic_list", "get", err)
-	}
-	if rt.JSON {
-		return emittedRuntimeCode(rt.Emit("traffic_list", "get", item, nil, nil))
+	if err != nil || rt.JSON {
+		return emitRead(rt, "traffic_list", "get", item, err)
 	}
 	fmt.Fprintf(rt.Out, "id: %s\nname: %s\ntype: %s\nitems: %d\n", render.SafeText(item.ID), render.SafeText(item.Name), render.SafeText(item.Type), len(item.Items))
 	return nil

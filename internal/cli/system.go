@@ -36,19 +36,8 @@ func runSystemHealth() error {
 	}
 	svc := domain.NewSystemService(rt.Client)
 	h, err := svc.Health(context.Background())
-	if err != nil {
-		code := rt.Emit("system", "health", nil, nil, err)
-		if code != 0 {
-			return err
-		}
-		return nil
-	}
-	if rt.JSON {
-		code := rt.Emit("system", "health", h, nil, nil)
-		if code != 0 {
-			return err
-		}
-		return nil
+	if err != nil || rt.JSON {
+		return emitRead(rt, "system", "health", h, err)
 	}
 	fmt.Fprintf(rt.Out, "application_version: %s\n", render.SafeText(h.ApplicationVersion))
 	fmt.Fprintf(rt.Out, "status: %s\n", render.SafeText(h.Status))

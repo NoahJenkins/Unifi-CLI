@@ -221,19 +221,8 @@ func runNetworkList() error {
 	}
 	svc := domain.NewNetworkService(rt.Client)
 	items, err := svc.List(context.Background())
-	if err != nil {
-		code := rt.Emit("network", "list", nil, nil, err)
-		if code != 0 {
-			return err
-		}
-		return nil
-	}
-	if rt.JSON {
-		code := rt.Emit("network", "list", items, nil, nil)
-		if code != 0 {
-			return err
-		}
-		return nil
+	if err != nil || rt.JSON {
+		return emitRead(rt, "network", "list", items, err)
 	}
 	headers := []string{"NAME", "PURPOSE", "VLAN", "SUBNET", "DHCP", "WAN", "MDNS"}
 	rows := make([][]string, 0, len(items))
@@ -262,19 +251,8 @@ func runNetworkGet(id string) error {
 	}
 	svc := domain.NewNetworkService(rt.Client)
 	n, err := svc.Get(context.Background(), id)
-	if err != nil {
-		code := rt.Emit("network", "get", nil, nil, err)
-		if code != 0 {
-			return err
-		}
-		return nil
-	}
-	if rt.JSON {
-		code := rt.Emit("network", "get", n, nil, nil)
-		if code != 0 {
-			return err
-		}
-		return nil
+	if err != nil || rt.JSON {
+		return emitRead(rt, "network", "get", n, err)
 	}
 	fmt.Fprintf(rt.Out, "id: %s\n", render.SafeText(n.ID))
 	fmt.Fprintf(rt.Out, "name: %s\n", render.SafeText(n.Name))

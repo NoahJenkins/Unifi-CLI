@@ -36,11 +36,8 @@ func runSwitchingLAGList() error {
 		return emitErr("switching_lag", "list", err)
 	}
 	items, err := domain.NewSwitchingService(rt.Client).ListLAGs(context.Background())
-	if err != nil {
-		return emittedRuntimeError(rt, "switching_lag", "list", err)
-	}
-	if rt.JSON {
-		return emittedRuntimeCode(rt.Emit("switching_lag", "list", items, nil, nil))
+	if err != nil || rt.JSON {
+		return emitRead(rt, "switching_lag", "list", items, err)
 	}
 	rows := make([][]string, 0, len(items))
 	for _, item := range items {
@@ -55,11 +52,8 @@ func runSwitchingLAGGet(query string) error {
 		return emitErr("switching_lag", "get", err)
 	}
 	item, err := domain.NewSwitchingService(rt.Client).GetLAG(context.Background(), query)
-	if err != nil {
-		return emittedRuntimeError(rt, "switching_lag", "get", err)
-	}
-	if rt.JSON {
-		return emittedRuntimeCode(rt.Emit("switching_lag", "get", item, nil, nil))
+	if err != nil || rt.JSON {
+		return emitRead(rt, "switching_lag", "get", item, err)
 	}
 	fmt.Fprintf(rt.Out, "id: %s\ntype: %s\nmembers: %s\nswitch_stack_id: %s\nmc_lag_domain_id: %s\norigin: %s\n", render.SafeText(item.ID), render.SafeText(item.Type), render.SafeText(switchingMembersText(item.Members)), render.SafeText(item.SwitchStackID), render.SafeText(item.MCLAGDomainID), render.SafeText(item.Origin))
 	return nil
@@ -71,11 +65,8 @@ func runSwitchingMCLAGList() error {
 		return emitErr("switching_mc_lag", "list", err)
 	}
 	items, err := domain.NewSwitchingService(rt.Client).ListMCLAGDomains(context.Background())
-	if err != nil {
-		return emittedRuntimeError(rt, "switching_mc_lag", "list", err)
-	}
-	if rt.JSON {
-		return emittedRuntimeCode(rt.Emit("switching_mc_lag", "list", items, nil, nil))
+	if err != nil || rt.JSON {
+		return emitRead(rt, "switching_mc_lag", "list", items, err)
 	}
 	rows := make([][]string, 0, len(items))
 	for _, item := range items {
@@ -90,11 +81,8 @@ func runSwitchingMCLAGGet(query string) error {
 		return emitErr("switching_mc_lag", "get", err)
 	}
 	item, err := domain.NewSwitchingService(rt.Client).GetMCLAGDomain(context.Background(), query)
-	if err != nil {
-		return emittedRuntimeError(rt, "switching_mc_lag", "get", err)
-	}
-	if rt.JSON {
-		return emittedRuntimeCode(rt.Emit("switching_mc_lag", "get", item, nil, nil))
+	if err != nil || rt.JSON {
+		return emitRead(rt, "switching_mc_lag", "get", item, err)
 	}
 	fmt.Fprintf(rt.Out, "id: %s\nname: %s\npeers: %d\nlag_ids: %s\norigin: %s\n", render.SafeText(item.ID), render.SafeText(item.Name), len(item.Peers), render.SafeText(strings.Join(item.LAGIDs, ",")), render.SafeText(item.Origin))
 	return nil
@@ -106,11 +94,8 @@ func runSwitchingStackList() error {
 		return emitErr("switching_stack", "list", err)
 	}
 	items, err := domain.NewSwitchingService(rt.Client).ListSwitchStacks(context.Background())
-	if err != nil {
-		return emittedRuntimeError(rt, "switching_stack", "list", err)
-	}
-	if rt.JSON {
-		return emittedRuntimeCode(rt.Emit("switching_stack", "list", items, nil, nil))
+	if err != nil || rt.JSON {
+		return emitRead(rt, "switching_stack", "list", items, err)
 	}
 	rows := make([][]string, 0, len(items))
 	for _, item := range items {
@@ -125,11 +110,8 @@ func runSwitchingStackGet(query string) error {
 		return emitErr("switching_stack", "get", err)
 	}
 	item, err := domain.NewSwitchingService(rt.Client).GetSwitchStack(context.Background(), query)
-	if err != nil {
-		return emittedRuntimeError(rt, "switching_stack", "get", err)
-	}
-	if rt.JSON {
-		return emittedRuntimeCode(rt.Emit("switching_stack", "get", item, nil, nil))
+	if err != nil || rt.JSON {
+		return emitRead(rt, "switching_stack", "get", item, err)
 	}
 	fmt.Fprintf(rt.Out, "id: %s\nname: %s\ndevice_ids: %s\nlag_ids: %s\norigin: %s\n", render.SafeText(item.ID), render.SafeText(item.Name), render.SafeText(strings.Join(item.DeviceIDs, ",")), render.SafeText(strings.Join(item.LAGIDs, ",")), render.SafeText(item.Origin))
 	return nil
@@ -164,11 +146,8 @@ func runRadiusProfileList() error {
 		return emitErr("radius_profile", "list", err)
 	}
 	items, err := domain.NewRadiusService(rt.Client).ListProfiles(context.Background())
-	if err != nil {
-		return emittedRuntimeError(rt, "radius_profile", "list", err)
-	}
-	if rt.JSON {
-		return emittedRuntimeCode(rt.Emit("radius_profile", "list", items, nil, nil))
+	if err != nil || rt.JSON {
+		return emitRead(rt, "radius_profile", "list", items, err)
 	}
 	rows := make([][]string, 0, len(items))
 	for _, item := range items {
@@ -183,11 +162,8 @@ func runRadiusProfileGet(query string) error {
 		return emitErr("radius_profile", "get", err)
 	}
 	item, err := domain.NewRadiusService(rt.Client).GetProfile(context.Background(), query)
-	if err != nil {
-		return emittedRuntimeError(rt, "radius_profile", "get", err)
-	}
-	if rt.JSON {
-		return emittedRuntimeCode(rt.Emit("radius_profile", "get", item, nil, nil))
+	if err != nil || rt.JSON {
+		return emitRead(rt, "radius_profile", "get", item, err)
 	}
 	fmt.Fprintf(rt.Out, "id: %s\nname: %s\norigin: %s\n", render.SafeText(item.ID), render.SafeText(item.Name), render.SafeText(item.Origin))
 	return nil

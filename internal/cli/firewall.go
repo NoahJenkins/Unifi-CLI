@@ -289,11 +289,8 @@ func runFirewallList() error {
 		return emitErr("firewall", "list", err)
 	}
 	items, err := domain.NewFirewallService(rt.Client).List(context.Background())
-	if err != nil {
-		return emittedRuntimeError(rt, "firewall", "list", err)
-	}
-	if rt.JSON {
-		return emittedRuntimeCode(rt.Emit("firewall", "list", items, nil, nil))
+	if err != nil || rt.JSON {
+		return emitRead(rt, "firewall", "list", items, err)
 	}
 	headers := []string{"INDEX", "NAME", "ACTION", "SOURCE ZONE", "DESTINATION ZONE", "PROTOCOL", "ENABLED", "ID"}
 	rows := make([][]string, 0, len(items))
@@ -312,11 +309,8 @@ func runFirewallGet(query string) error {
 		return emitErr("firewall", "get", err)
 	}
 	item, err := domain.NewFirewallService(rt.Client).Get(context.Background(), query)
-	if err != nil {
-		return emittedRuntimeError(rt, "firewall", "get", err)
-	}
-	if rt.JSON {
-		return emittedRuntimeCode(rt.Emit("firewall", "get", item, nil, nil))
+	if err != nil || rt.JSON {
+		return emitRead(rt, "firewall", "get", item, err)
 	}
 	fmt.Fprintf(rt.Out, "id: %s\n", render.SafeText(item.ID))
 	fmt.Fprintf(rt.Out, "name: %s\n", render.SafeText(item.Name))
@@ -353,11 +347,8 @@ func runFirewallZoneList() error {
 		return emitErr("firewall", "zone list", err)
 	}
 	items, err := domain.NewFirewallService(rt.Client).ListZones(context.Background())
-	if err != nil {
-		return emittedRuntimeError(rt, "firewall", "zone list", err)
-	}
-	if rt.JSON {
-		return emittedRuntimeCode(rt.Emit("firewall", "zone list", items, nil, nil))
+	if err != nil || rt.JSON {
+		return emitRead(rt, "firewall", "zone list", items, err)
 	}
 	headers := []string{"NAME", "ORIGIN", "CONFIGURABLE", "NETWORKS", "ID"}
 	rows := make([][]string, 0, len(items))
@@ -377,11 +368,8 @@ func runFirewallZoneGet(query string) error {
 		return emitErr("firewall", "zone get", err)
 	}
 	item, err := domain.NewFirewallService(rt.Client).GetZone(context.Background(), query)
-	if err != nil {
-		return emittedRuntimeError(rt, "firewall", "zone get", err)
-	}
-	if rt.JSON {
-		return emittedRuntimeCode(rt.Emit("firewall", "zone get", item, nil, nil))
+	if err != nil || rt.JSON {
+		return emitRead(rt, "firewall", "zone get", item, err)
 	}
 	fmt.Fprintf(rt.Out, "id: %s\n", render.SafeText(item.ID))
 	fmt.Fprintf(rt.Out, "name: %s\n", render.SafeText(item.Name))
@@ -674,18 +662,4 @@ func decodeFirewallReorderTarget(encoded string) (domain.FirewallReorder, error)
 		SourceZone: target.SourceZoneID, DestinationZone: target.DestinationZoneID,
 		BeforeSystemDefined: target.BeforeSystemDefined, AfterSystemDefined: target.AfterSystemDefined,
 	}, nil
-}
-
-func emittedRuntimeError(rt *Runtime, resource, action string, err error) error {
-	if rt.Emit(resource, action, nil, nil, err) != 0 {
-		return err
-	}
-	return nil
-}
-
-func emittedRuntimeCode(code int) error {
-	if code != 0 {
-		return fmt.Errorf("render failed")
-	}
-	return nil
 }

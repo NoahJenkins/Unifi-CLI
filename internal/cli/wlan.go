@@ -256,19 +256,8 @@ func runWlanList() error {
 	}
 	svc := domain.NewWlanService(rt.Client)
 	items, err := svc.List(context.Background())
-	if err != nil {
-		code := rt.Emit("wlan", "list", nil, nil, err)
-		if code != 0 {
-			return err
-		}
-		return nil
-	}
-	if rt.JSON {
-		code := rt.Emit("wlan", "list", items, nil, nil)
-		if code != 0 {
-			return err
-		}
-		return nil
+	if err != nil || rt.JSON {
+		return emitRead(rt, "wlan", "list", items, err)
 	}
 	headers := []string{"NAME", "ENABLED", "SECURITY", "NETWORK", "BAND", "GUEST"}
 	rows := make([][]string, 0, len(items))
@@ -292,19 +281,8 @@ func runWlanGet(id string) error {
 	}
 	svc := domain.NewWlanService(rt.Client)
 	w, err := svc.Get(context.Background(), id)
-	if err != nil {
-		code := rt.Emit("wlan", "get", nil, nil, err)
-		if code != 0 {
-			return err
-		}
-		return nil
-	}
-	if rt.JSON {
-		code := rt.Emit("wlan", "get", w, nil, nil)
-		if code != 0 {
-			return err
-		}
-		return nil
+	if err != nil || rt.JSON {
+		return emitRead(rt, "wlan", "get", w, err)
 	}
 	fmt.Fprintf(rt.Out, "id: %s\n", render.SafeText(w.ID))
 	fmt.Fprintf(rt.Out, "name: %s\n", render.SafeText(w.Name))
