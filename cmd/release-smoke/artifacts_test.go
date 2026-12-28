@@ -393,6 +393,48 @@ func TestVerifyArtifactsRejectsPathsOutsideDist(t *testing.T) {
 	})
 }
 
+// The publish and attest steps read every release file from the top of dist, so
+// verification must inspect exactly those files.
+func TestVerifyArtifactsRequiresReleaseFilesAtTopOfDist(t *testing.T) {
+	t.Parallel()
+	fixture := newReleaseFixture(t)
+	archive := fixture.archiveArtifact(targets[0]).Name
+	for _, name := range []string{
+		archive, archive + ".sbom.json", fixture.sourceName(), "checksums.txt", "metadata.json",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			clone := fixture.clone(t)
+			clone.writeMetadata(t)
+			nested := filepath.Join(clone.dist, "nested")
+			if err := os.Mkdir(nested, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			copyFixtureFile(t, filepath.Join(clone.dist, name), filepath.Join(nested, name))
+			clone.setArtifactPath(name, "nested/"+name)
+			clone.writeMetadata(t)
+			verifyReleaseFixtureFailsWith(t, clone, "must be at the top of dist")
+		})
+	}
+
+	t.Run("symlink inside dist", func(t *testing.T) {
+		t.Parallel()
+		clone := fixture.clone(t)
+		nested := filepath.Join(clone.dist, "nested")
+		if err := os.Mkdir(nested, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(filepath.Join(clone.dist, archive), filepath.Join(nested, archive)); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(filepath.Join("nested", archive), filepath.Join(clone.dist, archive)); err != nil {
+			t.Skipf("symlinks unavailable: %v", err)
+		}
+		clone.writeMetadata(t)
+		verifyReleaseFixtureFailsWith(t, clone, "must be at the top of dist")
+	})
+}
+
 func TestVerifyArtifactsRejectsWrongArchiveFilename(t *testing.T) {
 	t.Parallel()
 	fixture := newReleaseFixture(t)
@@ -1571,10 +1613,19 @@ func verifyReleaseFixture(t *testing.T, fixture *releaseFixture) {
 
 func verifyReleaseFixtureFails(t *testing.T, fixture *releaseFixture) {
 	t.Helper()
+	verifyReleaseFixtureFailsWith(t, fixture, "")
+}
+
+func verifyReleaseFixtureFailsWith(t *testing.T, fixture *releaseFixture, want string) {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	if err := verifyArtifacts(ctx, fixture.dist, smokeVersion, smokeCommit, fixture.trustedBinaries, fixture.trustedSourceManifest); err == nil {
+	err := verifyArtifacts(ctx, fixture.dist, smokeVersion, smokeCommit, fixture.trustedBinaries, fixture.trustedSourceManifest)
+	if err == nil {
 		t.Fatal("artifact verification unexpectedly accepted invalid release")
+	}
+	if !strings.Contains(err.Error(), want) {
+		t.Fatalf("artifact verification error = %v, want %q", err, want)
 	}
 }
 
