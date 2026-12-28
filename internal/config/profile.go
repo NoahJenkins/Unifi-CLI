@@ -29,7 +29,6 @@ type ProfileInfo struct {
 
 type ProfileOptions struct {
 	ConfigHome string
-	HomeDir    string
 }
 
 type ProfileStore struct {
@@ -39,10 +38,7 @@ type ProfileStore struct {
 func NewProfileStore(options ProfileOptions) *ProfileStore {
 	configHome := options.ConfigHome
 	if configHome == "" {
-		home := options.HomeDir
-		if home == "" {
-			home, _ = os.UserHomeDir()
-		}
+		home, _ := os.UserHomeDir()
 		configHome = filepath.Join(home, ".config", "unifi-cli")
 	}
 	return &ProfileStore{configHome: configHome}

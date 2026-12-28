@@ -184,17 +184,9 @@ jobs:
         shell: bash
         run: |
           METADATA="$(bash ./scripts/release-metadata.sh "$RELEASE_TAG")"
-          VERSION="$(printf '%s\n' "$METADATA" | awk -F $'\t' '$1 == "version" { print $2 }')"
-          PRERELEASE="$(printf '%s\n' "$METADATA" | awk -F $'\t' '$1 == "prerelease" { print $2 }')"
           NOTES="$(printf '%s\n' "$METADATA" | awk -F $'\t' '$1 == "notes" { print $2 }')"
-          test -n "$VERSION"
-          [[ "$PRERELEASE" == true || "$PRERELEASE" == false ]]
           [[ "$NOTES" == docs/releases/*.md ]]
-          {
-            echo "version=$VERSION"
-            echo "prerelease=$PRERELEASE"
-            echo "notes=$NOTES"
-          } >> "$GITHUB_OUTPUT"
+          echo "notes=$NOTES" >> "$GITHUB_OUTPUT"
 
       - name: Build release artifacts without publishing
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0

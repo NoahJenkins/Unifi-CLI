@@ -41,10 +41,6 @@ type WlanInput struct {
 	SetNetwork                         bool
 	Password                           string
 	SetPassword                        bool
-	Band                               string
-	SetBand                            bool
-	Guest                              bool
-	SetGuest                           bool
 	Enabled                            bool
 	SetEnabled                         bool
 	PMFMode                            string
@@ -440,20 +436,6 @@ func (s *WlanService) prepareOfficialUpdate(ctx context.Context, query string, i
 	if inputSetsWlanNetwork(in) {
 		body["network"] = map[string]any{"type": "SPECIFIC", "networkId": in.Network}
 	}
-	if inputSetsWlanBand(in) {
-		frequencies, err := officialWlanFrequencies(in.Band)
-		if err != nil {
-			return wlanDocument{}, nil, err
-		}
-		body["broadcastingFrequenciesGHz"] = frequencies
-	}
-	if in.SetGuest {
-		if in.Guest {
-			body["hotspotConfiguration"] = map[string]any{"type": "CAPTIVE_PORTAL"}
-		} else {
-			delete(body, "hotspotConfiguration")
-		}
-	}
 	if in.SetBroadcastingAPs {
 		deviceIDs := make([]any, len(in.BroadcastingAPIDs))
 		for i, id := range in.BroadcastingAPIDs {
@@ -723,27 +705,16 @@ func officialWlanCreateBody(in WlanInput) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	band := in.Band
-	if band == "" {
-		band = "both"
-	}
-	frequencies, err := officialWlanFrequencies(band)
-	if err != nil {
-		return nil, err
-	}
 	body := map[string]any{
 		"type": "STANDARD", "name": in.Name, "enabled": true, "hideName": false,
 		"clientIsolationEnabled": false, "multicastToUnicastConversionEnabled": false, "uapsdEnabled": true,
 		"advertiseDeviceName": false, "arpProxyEnabled": false, "bssTransitionEnabled": true,
 		"channel2gLockedTo6": false, "dtimPeriod2gLockedTo3": false,
-		"broadcastingFrequenciesGHz": frequencies, "securityConfiguration": security,
+		"broadcastingFrequenciesGHz": []any{2.4, 5.0}, "securityConfiguration": security,
 		"network": map[string]any{"type": "NATIVE"},
 	}
 	if inputSetsWlanNetwork(in) {
 		body["network"] = map[string]any{"type": "SPECIFIC", "networkId": in.Network}
-	}
-	if in.SetGuest && in.Guest {
-		body["hotspotConfiguration"] = map[string]any{"type": "CAPTIVE_PORTAL"}
 	}
 	return body, nil
 }
@@ -957,21 +928,6 @@ func validateOfficialWlanPassphrase(passphrase string) error {
 	return nil
 }
 
-func officialWlanFrequencies(band string) ([]any, error) {
-	switch strings.ToLower(band) {
-	case "2g", "2.4":
-		return []any{2.4}, nil
-	case "5g", "5":
-		return []any{5.0}, nil
-	case "6g", "6":
-		return []any{6.0}, nil
-	case "both":
-		return []any{2.4, 5.0}, nil
-	default:
-		return nil, apperr.Newf(apperr.ValidationFailed, "WLAN band %q is unsupported", band)
-	}
-}
-
 func numberSlice(v any) []float64 {
 	raw, ok := v.([]any)
 	if !ok {
@@ -1013,12 +969,6 @@ func wlanPlanAfter(in WlanInput) map[string]any {
 	}
 	if inputSetsWlanPassword(in) {
 		after["password"] = "***"
-	}
-	if inputSetsWlanBand(in) {
-		after["band"] = in.Band
-	}
-	if in.SetGuest {
-		after["guest"] = in.Guest
 	}
 	appendWlanInputSecurityPlan(after, in)
 	return after
@@ -1161,7 +1111,7 @@ func validateWlanCreate(in WlanInput) error {
 
 func validateWlanUpdate(in WlanInput) error {
 	if !inputSetsWlanName(in) && !inputSetsWlanSecurity(in) && !inputSetsWlanNetwork(in) &&
-		!inputSetsWlanPassword(in) && !inputSetsWlanBand(in) && !in.SetGuest && !in.SetEnabled && !inputSetsWlanAdvancedSecurity(in) && !inputSetsWlanBroadcastingAPs(in) {
+		!inputSetsWlanPassword(in) && !in.SetEnabled && !inputSetsWlanAdvancedSecurity(in) && !inputSetsWlanBroadcastingAPs(in) {
 		return apperr.New(apperr.ValidationFailed, "WLAN update requires at least one changed field")
 	}
 	if inputSetsWlanName(in) {
@@ -1197,14 +1147,13 @@ func validateWlanFields(in WlanInput) error {
 			return err
 		}
 	}
-	return validateEnum("WLAN band", in.Band, "2g", "5g", "6g", "both")
+	return nil
 }
 
 func inputSetsWlanName(in WlanInput) bool            { return in.SetName || in.Name != "" }
 func inputSetsWlanSecurity(in WlanInput) bool        { return in.SetSecurity || in.Security != "" }
 func inputSetsWlanNetwork(in WlanInput) bool         { return in.SetNetwork || in.Network != "" }
 func inputSetsWlanPassword(in WlanInput) bool        { return in.SetPassword || in.Password != "" }
-func inputSetsWlanBand(in WlanInput) bool            { return in.SetBand || in.Band != "" }
 func inputSetsWlanBroadcastingAPs(in WlanInput) bool { return in.SetBroadcastingAPs || in.SetAllAPs }
 
 func inputSetsWlanAdvancedSecurity(in WlanInput) bool {

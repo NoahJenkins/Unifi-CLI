@@ -224,7 +224,7 @@ func TestDNSCreateUsesOfficialDNSPolicyShape(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.ID != "dns-policy-new" || got.Name != in.Name || got.IP != in.IP || got.Enabled || got.TTLSeconds != 300 {
+	if got.ID != "dns-policy-new" || got.Name != in.Name || got.IPv4Address != in.IP || got.Enabled || got.TTLSeconds != 300 {
 		t.Fatalf("created = %+v", got)
 	}
 	if len(api.calls) != 2 || api.calls[1].method != http.MethodGet {
@@ -289,7 +289,7 @@ func TestDNSUpdateUsesOfficialDNSPolicyShape(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.ID != "dns-policy-1" || got.Name != "service.example.test" || got.IP != "192.0.2.21" || got.Enabled {
+	if got.ID != "dns-policy-1" || got.Name != "service.example.test" || got.IPv4Address != "192.0.2.21" || got.Enabled {
 		t.Fatalf("updated = %+v", got)
 	}
 	mutation := dnsCallWithMethod(t, api.calls, http.MethodPut)

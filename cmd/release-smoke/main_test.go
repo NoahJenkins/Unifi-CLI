@@ -17,25 +17,6 @@ import (
 	"time"
 )
 
-func TestDescribeContractListsExactTargetsAndCommands(t *testing.T) {
-	want := strings.Join([]string{
-		"darwin/amd64",
-		"darwin/arm64",
-		"linux/amd64",
-		"linux/arm64",
-		"windows/amd64",
-		"windows/arm64",
-		"native commands: --version | version --json | --help | --config configs/config.example.yaml --json config show",
-		"all-target policy: every archived executable must equal its independently cross-built trusted binary; only the native trusted binary is executed",
-		"",
-	}, "\n")
-	var got strings.Builder
-	describeContract(&got)
-	if got.String() != want {
-		t.Errorf("release smoke contract:\n%s\nwant:\n%s", got.String(), want)
-	}
-}
-
 func TestExtractBundleUsesAnIsolatedValidatedNamespace(t *testing.T) {
 	bundle := filepath.Join(t.TempDir(), "generated.tar")
 	writeTestBundle(t, bundle, []tar.Header{

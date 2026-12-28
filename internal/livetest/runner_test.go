@@ -313,11 +313,11 @@ func TestRunnerRecordsDurationFromInjectedClock(t *testing.T) {
 	}
 }
 
-func TestWriteReportRedactsUntrustedSummaryAndUsesPrivatePermissions(t *testing.T) {
+func TestWriteReportSummarizesByStatusAndUsesPrivatePermissions(t *testing.T) {
 	dir := t.TempDir()
 	path, err := livetest.WriteReport(dir, livetest.Report{
 		StartedAt: fixedNow(),
-		Results:   []livetest.Result{{Command: "config show", Status: livetest.Fail, Summary: "api_key=s3cret"}},
+		Results:   []livetest.Result{{Command: "config show", Status: livetest.Fail}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -326,8 +326,8 @@ func TestWriteReportRedactsUntrustedSummaryAndUsesPrivatePermissions(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(data), "api_key") || strings.Contains(string(data), "s3cret") {
-		t.Fatalf("report leaked protected content: %s", data)
+	if !strings.Contains(string(data), `"summary":"check failed"`) {
+		t.Fatalf("report does not summarize the failure by status: %s", data)
 	}
 	privatefiletest.AssertDir(t, dir)
 	privatefiletest.AssertFile(t, path)

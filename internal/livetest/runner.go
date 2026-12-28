@@ -79,14 +79,14 @@ func ReadOnlyCommands() []Command {
 		objectCommand("auth status", "auth", "status", "auth", "status"),
 		objectCommand("config path", "config", "path", "config", "path"),
 		objectCommand("config show", "config", "show", "config", "show"),
-		listWithGet("site", "site", "id"),
-		listWithGet("device", "device", "id"),
-		listWithGet("client", "client", "id"),
-		listWithGet("network", "network", "id"),
-		listWithGet("wlan", "wlan", "id"),
+		listWithGet("site"),
+		listWithGet("device"),
+		listWithGet("client"),
+		listWithGet("network"),
+		listWithGet("wlan"),
 		portListCommand(),
-		optionalListWithGet("firewall", "firewall", "id"),
-		optionalListWithGet("dns", "dns", "id"),
+		optionalListWithGet("firewall"),
+		optionalListWithGet("dns"),
 		listCommand("dns resolvers list", "dns", "resolvers list", "dns", "resolvers", "list"),
 		objectCommand("system health", "system", "health", "system", "health"),
 	}
@@ -100,15 +100,15 @@ func listCommand(name, resource, action string, args ...string) Command {
 	return Command{Name: name, Resource: resource, Action: action, Args: args, Shape: ArrayData}
 }
 
-func listWithGet(resource, name, idField string) Command {
+func listWithGet(resource string) Command {
 	return Command{
 		Name: resource + " list", Resource: resource, Action: "list", Args: []string{resource, "list"}, Shape: ArrayData,
-		GetFrom: &GetSpec{Command: objectCommand(resource+" get", resource, "get", resource, "get"), IDField: idField},
+		GetFrom: &GetSpec{Command: objectCommand(resource+" get", resource, "get", resource, "get"), IDField: "id"},
 	}
 }
 
-func optionalListWithGet(resource, name, idField string) Command {
-	command := listWithGet(resource, name, idField)
+func optionalListWithGet(resource string) Command {
+	command := listWithGet(resource)
 	command.Optional = true
 	return command
 }
@@ -167,7 +167,6 @@ const (
 type Result struct {
 	Command    string `json:"command"`
 	Status     Status `json:"status"`
-	Summary    string `json:"summary"`
 	DurationMS int64  `json:"duration_ms"`
 	ExitCode   *int   `json:"exit_code,omitempty"`
 }
@@ -213,14 +212,13 @@ func (r Runner) Run(ctx context.Context) (Report, error) {
 		if len(items) == 0 {
 			if command.Optional {
 				report.Results[len(report.Results)-1].Status = NotConfigured
-				report.Results[len(report.Results)-1].Summary = "not configured"
 			}
 			continue
 		}
 
 		getCommand, err := deriveGetCommand(*command.GetFrom, items[0])
 		if err != nil {
-			report.Results = append(report.Results, Result{Command: command.GetFrom.Command.Name, Status: Fail, Summary: "missing lookup fields"})
+			report.Results = append(report.Results, Result{Command: command.GetFrom.Command.Name, Status: Fail})
 			failures = append(failures, fmt.Errorf("%s failed", command.GetFrom.Command.Name))
 			continue
 		}
@@ -240,22 +238,18 @@ func (r Runner) runCommand(ctx context.Context, now func() time.Time, executor E
 
 	args, err := safeCommandArgs(command)
 	if err != nil {
-		result.Summary = "invalid command configuration"
 		return result, nil, false
 	}
 	stdout, _, exitCode, err := executor.Run(ctx, r.Binary, args...)
 	if err != nil || exitCode != 0 {
-		result.Summary = "command execution failed"
 		result.ExitCode = &exitCode
 		return result, nil, false
 	}
 	_, items, err = Validate(command, stdout)
 	if err != nil {
-		result.Summary = "invalid response"
 		return result, nil, false
 	}
 	result.Status = Pass
-	result.Summary = "validated"
 	return result, items, true
 }
 

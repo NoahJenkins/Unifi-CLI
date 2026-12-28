@@ -33,18 +33,10 @@ type ErrorBody struct {
 }
 
 func Success(resource, action, site string, data any, dryRun bool) Envelope {
-	env := Envelope{
+	return Envelope{
 		SchemaVersion: "1", OK: true, Resource: resource, Action: action,
 		Data: data, Meta: Meta{Site: site, DryRun: dryRun},
 	}
-	switch t := data.(type) {
-	case []any:
-		n := len(t)
-		env.Meta.Count = &n
-	default:
-		// domain list helpers should pass slices; count set by caller when needed
-	}
-	return env
 }
 
 func Fail(resource, action, site string, err error) Envelope {

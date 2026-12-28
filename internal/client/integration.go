@@ -21,16 +21,6 @@ const (
 	maxOfficialDuration = 2 * time.Minute
 )
 
-// OfficialPage is the complete pagination envelope returned by the official
-// local Network API.
-type OfficialPage[T any] struct {
-	Offset     int `json:"offset"`
-	Limit      int `json:"limit"`
-	Count      int `json:"count"`
-	TotalCount int `json:"totalCount"`
-	Data       []T `json:"data"`
-}
-
 type officialPageWire[T any] struct {
 	Offset     *int `json:"offset"`
 	Limit      *int `json:"limit"`

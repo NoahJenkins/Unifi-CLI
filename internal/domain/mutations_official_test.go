@@ -453,7 +453,7 @@ func TestOfficialNetworkCreateRejectsLegacyPurposeSemanticAliases(t *testing.T) 
 func TestOfficialUnmanagedNetworkCreateRejectsGatewayOnlyFieldsBeforeWrite(t *testing.T) {
 	for _, in := range []domain.NetworkInput{
 		{Name: "Unsafe", Purpose: "unmanaged", VLAN: intPtr(30), Subnet: "192.0.2.1/24", SetSubnet: true},
-		{Name: "Unsafe", Purpose: "unmanaged", VLAN: intPtr(30), DHCPEnabled: true, SetDHCPEnabled: true},
+		{Name: "Unsafe", Purpose: "unmanaged", VLAN: intPtr(30), DHCPMode: "server", SetDHCPMode: true},
 		{Name: "Unsafe", Purpose: "unmanaged", VLAN: intPtr(30), DomainName: "example.test", SetDomainName: true},
 	} {
 		api := networkMutationAPI()

@@ -55,8 +55,5 @@ func runSystemHealth() error {
 	fmt.Fprintf(rt.Out, "device_total: %s\n", strconv.Itoa(h.DeviceTotal))
 	fmt.Fprintf(rt.Out, "device_connected: %s\n", strconv.Itoa(h.DeviceConnected))
 	fmt.Fprintf(rt.Out, "client_total: %s\n", strconv.Itoa(h.ClientTotal))
-	for _, sub := range h.Subsystems {
-		fmt.Fprintf(rt.Out, "subsystem %s: %s\n", render.SafeText(sub.Name), render.SafeText(sub.Status))
-	}
 	return nil
 }

@@ -442,9 +442,6 @@ func TestStableReadServicesUseOfficialNetworkAPI(t *testing.T) {
 		if h.Status != "degraded" || h.DeviceTotal != 2 || h.DeviceConnected != 1 || h.ClientTotal != 2 {
 			t.Fatalf("health = %+v", h)
 		}
-		if len(h.Subsystems) != 0 {
-			t.Fatalf("official health must not probe legacy subsystem endpoint: %+v", h.Subsystems)
-		}
 		assertOnlyOfficialCalls(t, api.calls,
 			"OFFICIAL GET "+client.OfficialPath("info"),
 			"OFFICIAL LIST "+sitePath+"/devices",

@@ -49,9 +49,6 @@ func TestWriteJSONSuccessShape(t *testing.T) {
 	if meta["site"] != "default" {
 		t.Fatalf("meta.site = %v", meta["site"])
 	}
-	if meta["count"] != float64(2) {
-		t.Fatalf("meta.count = %v", meta["count"])
-	}
 	wantKeys := map[string]bool{
 		"schema_version": true,
 		"ok":             true,

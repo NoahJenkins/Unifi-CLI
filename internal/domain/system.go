@@ -15,18 +15,12 @@ type SystemAPI interface {
 	SitePath(parts ...string) string
 }
 
-type HealthSubsystem struct {
-	Name   string `json:"name"`
-	Status string `json:"status"`
-}
-
 type Health struct {
-	ApplicationVersion string            `json:"application_version"`
-	Status             string            `json:"status"` // ok|degraded|error
-	DeviceTotal        int               `json:"device_total"`
-	DeviceConnected    int               `json:"device_connected"`
-	ClientTotal        int               `json:"client_total"`
-	Subsystems         []HealthSubsystem `json:"subsystems,omitempty"`
+	ApplicationVersion string `json:"application_version"`
+	Status             string `json:"status"` // ok|degraded|error
+	DeviceTotal        int    `json:"device_total"`
+	DeviceConnected    int    `json:"device_connected"`
+	ClientTotal        int    `json:"client_total"`
 }
 
 type SystemService struct {

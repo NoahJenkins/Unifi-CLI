@@ -58,7 +58,6 @@ func newCommandTestServerWithOptions(t *testing.T, opts commandServerOptions) *h
 		"/proxy/network/api/s/default/rest/device/dev-1":          `[{"_id":"dev-1","name":"Gateway","port_overrides":[]}]`,
 		"/proxy/network/api/s/default/stat/sta":                   `[{"_id":"client-1","mac":"aa:bb:cc:dd:ee:02","hostname":"Laptop","name":"Laptop","ip":"192.0.2.2","essid":"Main","network":"LAN","is_wired":false,"blocked":false,"last_seen":"now"}]`,
 		"/proxy/network/api/s/default/rest/networkconf":           `[{"_id":"network-1","name":"LAN","purpose":"corporate","vlan":10,"ip_subnet":"192.0.2.1/24","dhcpd_enabled":true}]`,
-		"/proxy/network/api/s/default/stat/health":                `[{"subsystem":"www","status":"ok"}]`,
 		"/proxy/network/api/s/default/cmd/devmgr":                 `[]`,
 		"/proxy/network/api/s/default/cmd/stamgr":                 `[]`,
 		"/proxy/network/api/s/default/rest/networkconf/network-1": `[]`,
@@ -341,7 +340,7 @@ func TestDNSPolicyFlagsPreserveExplicitZeroValuesAndIPv4Alias(t *testing.T) {
 		if err := cmd.ParseFlags([]string{"--type", "srv", "--name", "example.test", "--server-domain", "sip.example.test", "--service", "_sip", "--protocol", "_tcp", "--priority", "0", "--port", "5060", "--weight", "0"}); err != nil {
 			t.Fatal(err)
 		}
-		in, err := values.input(cmd, true)
+		in, err := values.input(cmd)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -357,7 +356,7 @@ func TestDNSPolicyFlagsPreserveExplicitZeroValuesAndIPv4Alias(t *testing.T) {
 		if err := cmd.ParseFlags([]string{"--name", "a.example.test", "--ip", "192.0.2.1"}); err != nil {
 			t.Fatal(err)
 		}
-		in, err := values.input(cmd, true)
+		in, err := values.input(cmd)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -373,7 +372,7 @@ func TestDNSPolicyFlagsPreserveExplicitZeroValuesAndIPv4Alias(t *testing.T) {
 		if err := cmd.ParseFlags([]string{"--ip", "192.0.2.1", "--ipv4", "192.0.2.2"}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := values.input(cmd, true); !apperr.Is(err, apperr.ValidationFailed) {
+		if _, err := values.input(cmd); !apperr.Is(err, apperr.ValidationFailed) {
 			t.Fatalf("err = %v, want validation_failed", err)
 		}
 	})
