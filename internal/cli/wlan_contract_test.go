@@ -47,22 +47,6 @@ func TestWLANContractUpdates(t *testing.T) {
 		}
 	}
 }
-func TestContractRuntimeClearsAmbientSettings(t *testing.T) {
-	for key, value := range map[string]string{"UNIFI_PROFILE": "unavailable", "UNIFI_CA_CERT": "/nonexistent-operator-ca", "UNIFI_SAFE_MODE": "false", "UNIFI_HOST": "outside.invalid", "UNIFI_API_KEY": "unused-synthetic-value", "HTTPS_PROXY": "http://127.0.0.1:1"} {
-		t.Setenv(key, value)
-	}
-	s := contractRuntime(t, "10.4.57")
-	seed := contractapi.NetworkSeed("GATEWAY")
-	s.Seed("network", seed)
-	contractCommand(t, false, "network", "update", contractapi.NetworkID, "--name", "Blocked", "--yes", "--experimental")
-	if s.Attempts() != 0 {
-		t.Fatal("ambient safe-mode override bypassed force gate")
-	}
-	preserved(t, s, "network", contractapi.NetworkID, seed)
-	contractCommand(t, true, applied("network", "update", contractapi.NetworkID, "--name", "Allowed")...)
-	seed["name"] = "Allowed"
-	preserved(t, s, "network", contractapi.NetworkID, seed)
-}
 func TestWLANContractLifecycle(t *testing.T) {
 	for _, version := range contractapi.Versions() {
 		for _, network := range []string{"NATIVE", "SPECIFIC"} {

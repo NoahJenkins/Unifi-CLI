@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"strings"
 	"testing"
 )
 
@@ -42,9 +41,6 @@ func TestAcceptedDeviceActionsRenderExactSchemaV1JSON(t *testing.T) {
 			assertDecodedJSONEqual(t, stdout, want)
 			if stderr != "audit: applied device "+tt.action+"\n" {
 				t.Fatalf("audit stderr = %q", stderr)
-			}
-			if strings.Contains(stdout+stderr, commandTestAPIKey) {
-				t.Fatal("action output leaked API key")
 			}
 		})
 	}

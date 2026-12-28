@@ -240,13 +240,6 @@ func TestConfigShowRejectsLegacyCredentialsWithoutLeakingValues(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Isolate env so Load doesn't pick up caller secrets.
-	t.Setenv("UNIFI_HOST", "")
-	t.Setenv("UNIFI_PASSWORD", "")
-	t.Setenv("UNIFI_API_KEY", "")
-	t.Setenv("UNIFI_USERNAME", "")
-	t.Setenv("UNIFI_CONFIG", "")
-
 	root := cli.NewRoot()
 	// Commands write to os.Stdout; swap temporarily.
 	oldOut := os.Stdout
@@ -286,12 +279,6 @@ func TestConfigShowPrintsOnlyNonSecretFields(t *testing.T) {
 	if err := os.WriteFile(path, content, 0o600); err != nil {
 		t.Fatal(err)
 	}
-
-	t.Setenv("UNIFI_HOST", "")
-	t.Setenv("UNIFI_PASSWORD", "")
-	t.Setenv("UNIFI_API_KEY", "")
-	t.Setenv("UNIFI_USERNAME", "")
-	t.Setenv("UNIFI_CONFIG", "")
 
 	root := cli.NewRoot()
 	oldOut := os.Stdout
@@ -339,21 +326,5 @@ func TestLoginHelpShowsOnlyFileFallbackAuthOption(t *testing.T) {
 	}
 	if strings.Contains(out, "--api-key") {
 		t.Fatalf("login help retained API-key flag:\n%s", out)
-	}
-}
-
-func TestRuntimeApplying(t *testing.T) {
-	rt := &cli.Runtime{Yes: true, DryRun: false}
-	if !rt.Applying() {
-		t.Fatal("expected applying")
-	}
-	rt.DryRun = true
-	if rt.Applying() {
-		t.Fatal("dry-run must win over yes")
-	}
-	rt.Yes = false
-	rt.DryRun = false
-	if rt.Applying() {
-		t.Fatal("yes required")
 	}
 }

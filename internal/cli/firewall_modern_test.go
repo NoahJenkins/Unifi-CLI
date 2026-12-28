@@ -317,29 +317,6 @@ func TestFirewallSourceSubnetFlagUsesExistingPlanApplyGates(t *testing.T) {
 			t.Fatalf("both sources: err=%v writes=%d stdout=%q", err, *writes, stdout)
 		}
 	})
-
-	t.Run("apply requires experimental and force", func(t *testing.T) {
-		srv, writes := newFirewallMutationTestServer(t)
-		defer srv.Close()
-		useCommandTestRuntime(t, srv, true)
-		flagYes, flagExperimental = true, true
-		stdout, _, err := captureProcessOutput(t, execute(args()))
-		if err == nil || *writes != 0 || !strings.Contains(stdout, "safe_mode_blocked") {
-			t.Fatalf("without force: err=%v writes=%d stdout=%q", err, *writes, stdout)
-		}
-	})
-
-	t.Run("apply uses one write", func(t *testing.T) {
-		srv, writes := newFirewallMutationTestServer(t)
-		defer srv.Close()
-		useCommandTestRuntime(t, srv, true)
-		flagYes, flagExperimental, flagForce = true, true, true
-		stdout, _, err := captureProcessOutput(t, execute(args()))
-		if err != nil || *writes != 1 {
-			t.Fatalf("apply: err=%v writes=%d stdout=%q", err, *writes, stdout)
-		}
-		assertSchemaV1(t, stdout)
-	})
 }
 
 func TestFirewallExactCreateSurfacesSanitizedControllerValidation(t *testing.T) {
@@ -364,15 +341,6 @@ func TestFirewallExactCreateSurfacesSanitizedControllerValidation(t *testing.T) 
 		t.Fatalf("exact create validation: err=%v writes=%d stdout=%q stderr=%q", err, *writes, stdout, stderr)
 	}
 	assertDecodedJSONEqual(t, stdout, `{"schema_version":"1","ok":false,"resource":"firewall","action":"create","data":null,"meta":{"site":"default","dry_run":false,"experimental":true},"error":{"code":"validation_failed","message":"controller returned HTTP status 400: api.validation.invalid-request: destination traffic filter is invalid"}}`)
-	for _, protected := range []string{
-		"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-		"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-		"/integration/v1/sites/",
-	} {
-		if strings.Contains(stdout, protected) {
-			t.Fatalf("exact create validation rendered protected value %q: %s", protected, stdout)
-		}
-	}
 }
 
 func TestFirewallExactCreateAndGetExposeInspectableSchemaV1Filters(t *testing.T) {

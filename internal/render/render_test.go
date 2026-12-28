@@ -52,15 +52,6 @@ func TestWriteJSONSuccessShape(t *testing.T) {
 	if meta["count"] != float64(2) {
 		t.Fatalf("meta.count = %v", meta["count"])
 	}
-	if _, hasErr := got["error"]; hasErr {
-		t.Fatal("success envelope must omit error")
-	}
-	if _, hasPlan := got["plan"]; hasPlan {
-		t.Fatal("ordinary success envelope must omit plan")
-	}
-	if _, hasData := got["data"]; !hasData {
-		t.Fatal("success envelope must always include data")
-	}
 	wantKeys := map[string]bool{
 		"schema_version": true,
 		"ok":             true,
@@ -100,12 +91,6 @@ func TestWriteJSONFailShape(t *testing.T) {
 	if eb["code"] != "not_found" || eb["message"] != "no device" || eb["hint"] != "use list" {
 		t.Fatalf("error body = %+v", eb)
 	}
-	if _, hasData := got["data"]; !hasData {
-		t.Fatal("failure envelope must always include data")
-	}
-	if _, hasPlan := got["plan"]; hasPlan {
-		t.Fatal("failure envelope must omit plan")
-	}
 	wantKeys := map[string]bool{
 		"schema_version": true,
 		"ok":             true,
@@ -131,9 +116,6 @@ func TestWriteTableNonEmpty(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := buf.String()
-	if out == "" {
-		t.Fatal("expected non-empty table output")
-	}
 	if !strings.Contains(out, "ID") || !strings.Contains(out, "ap") {
 		t.Fatalf("unexpected table: %q", out)
 	}

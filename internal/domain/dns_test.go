@@ -25,7 +25,6 @@ type fakeDNSAPI struct {
 	networks           []map[string]any
 	calls              []dnsCall
 	errByPath          map[string]error
-	err                error
 	ignoreResolverPuts bool
 }
 
@@ -37,9 +36,6 @@ type dnsCall struct {
 
 func (f *fakeDNSAPI) Do(ctx context.Context, method, path string, in, out any) error {
 	f.calls = append(f.calls, dnsCall{method: method, path: path, body: in})
-	if f.err != nil {
-		return f.err
-	}
 	if f.errByPath != nil {
 		if err, ok := f.errByPath[path]; ok {
 			return err

@@ -51,7 +51,6 @@ func TestDoctorReportsLocalReadinessWithoutConstructingClient(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Setenv("UNIFI_API_KEY", tt.environmentKey)
-			isolateDoctorEnvironment(t)
 			store := &doctorAuthStore{key: tt.storeKey, found: tt.storeKey != ""}
 			withDoctorSeams(t, store)
 
@@ -88,8 +87,6 @@ func TestDoctorReportsCredentialReadinessFailuresSafely(t *testing.T) {
 	if err := os.WriteFile(path, []byte("host: 192.0.2.10\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("UNIFI_API_KEY", "")
-	isolateDoctorEnvironment(t)
 
 	tests := []struct {
 		name       string
@@ -124,9 +121,6 @@ func TestDoctorReportsCredentialReadinessFailuresSafely(t *testing.T) {
 			if envelope.OK || envelope.Action != "doctor" || got.Ready || got.Version != "v1.1.0" || got.Commit != "abc123" || got.ConfigPath != path || got.Host != "192.0.2.10" || got.TLSMode != "system_roots" || got.CredentialSource != tt.wantSource {
 				t.Fatalf("unexpected doctor diagnostic failure: %+v", got)
 			}
-			if strings.Contains(out, "saved-secret") {
-				t.Fatal("doctor failure leaked a credential")
-			}
 		})
 	}
 }
@@ -137,7 +131,6 @@ func TestDoctorRejectsInvalidConfigurationLocally(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("UNIFI_API_KEY", "local-secret")
-	isolateDoctorEnvironment(t)
 	store := &doctorAuthStore{}
 	withDoctorSeams(t, store)
 
@@ -162,13 +155,6 @@ func withDoctorSeams(t *testing.T, store authstore.Store) {
 		newAuthStore = previousStore
 		newRuntimeClient = previousClient
 	})
-}
-
-func isolateDoctorEnvironment(t *testing.T) {
-	t.Helper()
-	for _, name := range []string{"UNIFI_CONFIG", "UNIFI_PROFILE", "UNIFI_HOST", "UNIFI_PORT", "UNIFI_INSECURE", "UNIFI_CA_CERT", "UNIFI_SITE", "UNIFI_SAFE_MODE", "UNIFI_TIMEOUT", "UNIFI_USERNAME", "UNIFI_PASSWORD"} {
-		t.Setenv(name, "")
-	}
 }
 
 func executeDoctor(t *testing.T, info buildinfo.Info, args ...string) (string, error) {

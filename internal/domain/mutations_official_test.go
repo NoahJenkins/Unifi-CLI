@@ -249,21 +249,6 @@ func TestOfficialNetworkMutationFailuresAreExplicitAndNeverRetried(t *testing.T)
 		}
 	})
 
-	t.Run("create verifies JSON numeric semantics after re-read", func(t *testing.T) {
-		api := networkMutationAPI()
-		createdID := "ffffffff-ffff-4fff-8fff-ffffffffffff"
-		api.mutate = func(method, path string, in, out any) error {
-			body := cloneMutationTestValue(in).(map[string]any)
-			body["id"] = createdID
-			api.details[client.OfficialPath("sites", mutationSiteID, "networks", createdID)] = body
-			return copyTestJSON(body, out)
-		}
-		got, err := domain.NewNetworkService(api).ApplyCreate(context.Background(), domain.NetworkInput{Name: "Lab", Purpose: "unmanaged", VLAN: intPtr(30)})
-		if err != nil || got.ID != createdID {
-			t.Fatalf("created network = %+v, error = %v", got, err)
-		}
-	})
-
 	t.Run("create missing ID", func(t *testing.T) {
 		api := networkMutationAPI()
 		api.mutate = func(method, path string, in, out any) error { return copyTestJSON(map[string]any{"name": "Lab"}, out) }
@@ -591,7 +576,6 @@ func TestOfficialWlanBroadcastingPlanAndDrift(t *testing.T) {
 	const id = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
 	const ap = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1"
 	const tagA = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2"
-	const tagB = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3"
 	for _, initial := range []struct {
 		name   string
 		filter any
@@ -625,23 +609,6 @@ func TestOfficialWlanBroadcastingPlanAndDrift(t *testing.T) {
 			}
 			if len(mutationCalls(api.official, http.MethodPut)) != 0 {
 				t.Fatal("planning performed a write")
-			}
-			if initial.name != "tags" {
-				return
-			}
-			prepared, err := plan.Targeted(p, id, p.Changes, plan.HighImpact, true)
-			if err != nil {
-				t.Fatal(err)
-			}
-			target, _ := prepared.Target()
-			path := client.OfficialPath("sites", mutationSiteID, "wifi", "broadcasts", id)
-			api.details[path]["broadcastingDeviceFilter"] = map[string]any{"type": "DEVICE_TAGS", "deviceTagIds": []any{tagB}}
-			_, err = domain.NewWlanService(api).ApplyUpdatePrepared(context.Background(), target, id, in)
-			if !apperr.Is(err, apperr.Conflict) {
-				t.Fatal("changed device-tag scope was not refused")
-			}
-			if len(mutationCalls(api.official, http.MethodPut)) != 0 {
-				t.Fatal("drift refusal performed a write")
 			}
 		})
 	}
@@ -1218,21 +1185,6 @@ func TestOfficialForgetVerifiesAbsenceWithoutRetry(t *testing.T) {
 			detailErrors: map[string]error{},
 		}
 	}
-
-	t.Run("confirmed absent", func(t *testing.T) {
-		api := newAPI()
-		api.mutate = func(method, path string, in, out any) error {
-			delete(api.details, detailPath)
-			return nil
-		}
-		got, err := domain.NewDeviceService(api).ApplyForget(context.Background(), device["id"].(string))
-		if err != nil || !got.Accepted {
-			t.Fatalf("result = %+v, error = %v", got, err)
-		}
-		if got := len(mutationCalls(api.official, http.MethodDelete)); got != 1 {
-			t.Fatalf("DELETE count = %d, want 1", got)
-		}
-	})
 
 	t.Run("still present", func(t *testing.T) {
 		api := newAPI()

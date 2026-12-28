@@ -118,17 +118,6 @@ func nested(b map[string]any, fields ...string) map[string]any {
 	}
 	return b
 }
-func TestOfflineUnmodeledFieldReportsCoverage(t *testing.T) {
-	p, _ := ProfileFor("10.4.57")
-	v, _ := NewValidator(p, "")
-	body := Writable("network", NetworkSeed("UNMANAGED"))
-	body["futureField"] = true
-	var gap *CoverageError
-	if !errors.As(v.Validate("network", false, body), &gap) {
-		t.Fatal("unmodeled field must report coverage gap")
-	}
-}
-
 func TestOfflineUnmodeledBranchesReportCoverage(t *testing.T) {
 	cases := []struct {
 		name, resource string

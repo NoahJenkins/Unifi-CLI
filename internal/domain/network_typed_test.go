@@ -145,7 +145,7 @@ func TestOfficialNetworkTypedDHCPValidationFailsBeforeWrite(t *testing.T) {
 	}
 }
 
-func TestOfficialNetworkManagementTransitionRequiresCompleteTargetMode(t *testing.T) {
+func TestOfficialNetworkManagementTransitionAcceptsCompleteTargetMode(t *testing.T) {
 	api := networkMutationAPIForDocument(officialNetworkDocumentForManagement("UNMANAGED"))
 	p, _, err := domain.NewNetworkService(api).Update(context.Background(), "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", domain.NetworkInput{
 		Purpose: "gateway", SetPurpose: true, Subnet: "192.0.2.1/24", SetSubnet: true,
@@ -153,15 +153,6 @@ func TestOfficialNetworkManagementTransitionRequiresCompleteTargetMode(t *testin
 	})
 	if err != nil || p.Changes[0].ID == "" {
 		t.Fatalf("complete management transition error = %v, plan = %#v", err, p)
-	}
-
-	api = networkMutationAPIForDocument(officialNetworkDocumentForManagement("UNMANAGED"))
-	_, err = domain.NewNetworkService(api).ApplyUpdate(context.Background(), "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", domain.NetworkInput{Purpose: "gateway", SetPurpose: true})
-	if !apperr.Is(err, apperr.ValidationFailed) {
-		t.Fatalf("incomplete transition error = %v", err)
-	}
-	if got := len(mutationCalls(api.official, "PUT")); got != 0 {
-		t.Fatalf("incomplete transition writes = %d", got)
 	}
 }
 

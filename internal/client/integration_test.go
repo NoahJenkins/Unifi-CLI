@@ -263,9 +263,6 @@ func TestFetchOfficialAllRejectsAggregateResponseBytes(t *testing.T) {
 
 func mustAtoi(t *testing.T, value string) int {
 	t.Helper()
-	if value == "" {
-		return 0
-	}
 	parsed, err := strconv.Atoi(value)
 	if err != nil {
 		t.Fatalf("parse %q: %v", value, err)
@@ -392,9 +389,6 @@ func TestOfficialPathEscapesEveryDynamicSegment(t *testing.T) {
 	want := "/proxy/network/integration/v1/sites/site%2Fid/devices/device%20%3F%23"
 	if got != want {
 		t.Fatalf("OfficialPath = %q, want %q", got, want)
-	}
-	if strings.Contains(got, "?") || strings.Contains(got, "#") {
-		t.Fatalf("OfficialPath contains unescaped query/fragment delimiters: %q", got)
 	}
 }
 

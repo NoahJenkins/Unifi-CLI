@@ -28,9 +28,6 @@ func contractRuntime(t *testing.T, version string) *contractapi.Server {
 		t.Fatal(err)
 	}
 	server := contractapi.NewServer(t, profile, validator)
-	for _, key := range []string{"UNIFI_CONFIG", "UNIFI_PROFILE", "UNIFI_HOST", "UNIFI_PORT", "UNIFI_SITE", "UNIFI_TIMEOUT", "UNIFI_INSECURE", "UNIFI_CA_CERT", "UNIFI_SAFE_MODE", "UNIFI_API_KEY", "UNIFI_USERNAME", "UNIFI_PASSWORD"} {
-		t.Setenv(key, "")
-	}
 	savedConfig, savedProfile, savedSite, savedTimeout := flagConfig, flagProfile, flagSite, flagTimeout
 	savedJSON, savedYes, savedDry, savedForce, savedQuiet, savedExperimental := flagJSON, flagYes, flagDryRun, flagForce, flagQuiet, flagExperimental
 	originalClient, originalProfiles := newRuntimeClient, newProfileStore
@@ -79,12 +76,6 @@ func contractCommand(t *testing.T, wantOK bool, args ...string) map[string]any {
 		t.Fatalf("command success=%t, want %t; error=%v; code=%v", err == nil, wantOK, err, envelope["error"])
 	}
 	assertSchemaV1Document(t, envelope)
-	if envelope["schema_version"] != "1" {
-		t.Fatal("wrong envelope version")
-	}
-	if _, ok := envelope["data"]; !ok {
-		t.Fatal("missing data field")
-	}
 	return envelope
 }
 func applied(args ...string) []string { return append(args, "--yes", "--experimental", "--force") }

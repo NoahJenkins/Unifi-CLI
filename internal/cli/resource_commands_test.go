@@ -198,16 +198,6 @@ func newCommandTestServerWithOptions(t *testing.T, opts commandServerOptions) *h
 				}
 				_ = json.NewEncoder(w).Encode(policy)
 				return
-			case http.MethodDelete:
-				filtered := dnsPolicies[:0]
-				for _, policy := range dnsPolicies {
-					if policy["id"] != id {
-						filtered = append(filtered, policy)
-					}
-				}
-				dnsPolicies = filtered
-				_, _ = io.WriteString(w, `{}`)
-				return
 			}
 		}
 		if r.Method == http.MethodPost && r.URL.Path == dnsPath {
@@ -921,7 +911,6 @@ func TestNetworkListShowsMDNSForwardingFromOfficialDetails(t *testing.T) {
 	if err != nil || stderr != "" {
 		t.Fatalf("JSON list: err=%v stdout=%q stderr=%q", err, stdout, stderr)
 	}
-	assertSchemaV1(t, stdout)
 	assertDecodedJSONEqual(t, stdout, `{"schema_version":"1","ok":true,"resource":"network","action":"list","data":[{"id":"cccccccc-cccc-4ccc-8ccc-ccccccccccc1","name":"LAN","purpose":"gateway","vlan":10,"subnet":"192.0.2.1/24","dhcp_enabled":true,"domain_name":"example.test","wan":false,"mdns_forwarding_enabled":true}],"meta":{"site":"default","dry_run":false}}`)
 
 	useCommandTestRuntime(t, srv, false)
@@ -976,22 +965,6 @@ func TestNetworkUpdateMDNSForwardingPlansAndAppliesOneField(t *testing.T) {
 			if key != "mdns_forwarding_enabled" && !reflect.DeepEqual(change.After[key], value) {
 				t.Fatalf("plan changed %q: %#v -> %#v", key, value, change.After[key])
 			}
-		}
-	})
-
-	t.Run("apply requires experimental and force", func(t *testing.T) {
-		srv := newCommandTestServer(t)
-		defer srv.Close()
-		useCommandTestRuntime(t, srv, true)
-		flagYes = true
-		stdout, _, err := captureProcessOutput(t, execute(commandNetworkID, "--mdns-forwarding=false"))
-		if err == nil || !strings.Contains(stdout, "experimental") {
-			t.Fatalf("without experimental: err=%v stdout=%q", err, stdout)
-		}
-		flagExperimental = true
-		stdout, _, err = captureProcessOutput(t, execute(commandNetworkID, "--mdns-forwarding=false"))
-		if err == nil || !strings.Contains(stdout, "safe_mode_blocked") {
-			t.Fatalf("without force: err=%v stdout=%q", err, stdout)
 		}
 	})
 

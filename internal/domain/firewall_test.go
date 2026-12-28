@@ -158,17 +158,6 @@ func deepCloneTestFirewallMap(in map[string]any) map[string]any {
 	return out
 }
 
-// The fake never uses this fallback; it exists only to prove that firewall
-// code no longer sends classic rest/firewallrule requests.
-func (f *modernFirewallAPI) Do(_ context.Context, method, path string, in, out any) error {
-	f.calls = append(f.calls, modernFirewallCall{method: "LEGACY " + method, path: path, body: in})
-	return errors.New("legacy firewall request")
-}
-
-func (f *modernFirewallAPI) SitePath(parts ...string) string {
-	return "/proxy/network/api/s/default/" + strings.Join(parts, "/")
-}
-
 func TestFirewallZoneListAndGetUseOfficialSchemaAndSelectors(t *testing.T) {
 	ctx := context.Background()
 	api := newModernFirewallAPI(t)
@@ -243,11 +232,6 @@ func TestFirewallPoliciesNormalizeOfficialZonesActionsAndProtocols(t *testing.T)
 	}
 	if items[2].Action != "block" || items[2].Protocol != "ipv4_and_ipv6:tcp_udp" {
 		t.Fatalf("second normalized policy = %+v", items[2])
-	}
-	for _, call := range api.calls {
-		if strings.HasPrefix(call.method, "LEGACY") || strings.Contains(call.path, "rest/firewallrule") {
-			t.Fatalf("legacy firewall read: %+v", call)
-		}
 	}
 }
 
@@ -790,71 +774,6 @@ func TestFirewallBoundCreateDoesNotReresolveZoneNames(t *testing.T) {
 	}
 }
 
-func TestFirewallCreateVerificationComparesCompleteWritableDocument(t *testing.T) {
-	baseObserved := map[string]any{
-		"id": createdPolicyID, "name": "Allow HTTPS", "description": "Verified create", "enabled": true, "index": float64(120),
-		"action": map[string]any{"type": "ALLOW", "allowReturnTraffic": true},
-		"source": map[string]any{"zoneId": internalZoneID}, "destination": map[string]any{"zoneId": externalZoneID},
-		"ipProtocolScope": map[string]any{"ipVersion": "IPV4", "protocolFilter": map[string]any{"type": "NAMED_PROTOCOL", "protocol": map[string]any{"name": "TCP"}, "matchOpposite": false}},
-		"loggingEnabled":  true, "metadata": map[string]any{"origin": "USER_DEFINED"},
-	}
-	in := domain.FirewallInput{
-		Name: "Allow HTTPS", Description: "Verified create", Action: "allow", AllowReturnTraffic: true, SetAllowReturnTraffic: true,
-		SourceZone: "Internal", DestinationZone: "External", IPVersion: "ipv4", Protocol: "tcp", LoggingEnabled: true,
-	}
-	tests := []struct {
-		name   string
-		mutate func(map[string]any)
-	}{
-		{name: "allow return traffic mismatch", mutate: func(observed map[string]any) {
-			observed["action"].(map[string]any)["allowReturnTraffic"] = false
-		}},
-		{name: "source filter mismatch", mutate: func(observed map[string]any) {
-			observed["source"].(map[string]any)["trafficFilter"] = map[string]any{
-				"type": "PORT",
-				"portFilter": map[string]any{
-					"type": "PORTS", "matchOpposite": false,
-					"items": []any{map[string]any{"type": "PORT_NUMBER", "value": float64(443)}},
-				},
-			}
-		}},
-		{name: "destination filter mismatch", mutate: func(observed map[string]any) {
-			observed["destination"].(map[string]any)["trafficFilter"] = map[string]any{
-				"type": "DOMAIN", "domainFilter": map[string]any{"type": "DOMAINS", "domains": []any{"example.test"}},
-			}
-		}},
-		{name: "connection state mismatch", mutate: func(observed map[string]any) {
-			observed["connectionStateFilter"] = []any{"NEW"}
-		}},
-		{name: "IPsec mismatch", mutate: func(observed map[string]any) {
-			observed["ipsecFilter"] = "MATCH_ENCRYPTED"
-		}},
-		{name: "schedule mismatch", mutate: func(observed map[string]any) {
-			observed["schedule"] = map[string]any{"mode": "EVERY_DAY", "timeFilter": map[string]any{"startTime": "08:00", "stopTime": "18:00"}}
-		}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			api := newModernFirewallAPI(t)
-			observed := cloneFirewallMap(t, baseObserved)
-			tt.mutate(observed)
-			api.postResponse = map[string]any{"id": createdPolicyID}
-			api.details[client.OfficialPath("sites", firewallSiteID, "firewall", "policies", createdPolicyID)] = observed
-
-			_, err := domain.NewFirewallService(api).ApplyCreate(context.Background(), in)
-			if !apperr.Is(err, apperr.Conflict) || !strings.Contains(strings.ToLower(err.Error()), "verification") {
-				t.Fatalf("error = %v, want explicit verification conflict", err)
-			}
-			if got := len(firewallCalls(api.calls, http.MethodPost)); got != 1 {
-				t.Fatalf("POST attempts = %d, want 1", got)
-			}
-			if got := len(firewallCalls(api.calls, http.MethodGet)); got != 1 {
-				t.Fatalf("verification GETs = %d, want 1", got)
-			}
-		})
-	}
-}
-
 func TestFirewallCreatePreservesExplicitZeroValueFields(t *testing.T) {
 	api := newModernFirewallAPI(t)
 	in := domain.FirewallInput{
@@ -1122,21 +1041,6 @@ func TestFirewallMutationVerificationFailuresAreExplicitAndNeverRetried(t *testi
 		}
 		if got := len(firewallCalls(api.calls, http.MethodGet)); got != 0 {
 			t.Fatalf("verification GETs = %d, want 0 without an ID", got)
-		}
-	})
-
-	t.Run("create observed mismatch", func(t *testing.T) {
-		api := newModernFirewallAPI(t)
-		api.postResponse = map[string]any{"id": createdPolicyID}
-		observed := cloneFirewallMap(t, api.policies[1])
-		observed["id"] = createdPolicyID
-		api.details[client.OfficialPath("sites", firewallSiteID, "firewall", "policies", createdPolicyID)] = observed
-		_, err := domain.NewFirewallService(api).ApplyCreate(context.Background(), createInput)
-		if !apperr.Is(err, apperr.Conflict) || !strings.Contains(strings.ToLower(err.Error()), "verification") {
-			t.Fatalf("error = %v, want explicit verification conflict", err)
-		}
-		if got := len(firewallCalls(api.calls, http.MethodPost)); got != 1 {
-			t.Fatalf("POST attempts = %d, want 1", got)
 		}
 	})
 

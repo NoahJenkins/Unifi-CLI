@@ -162,7 +162,6 @@ type fakePortAPI struct {
 	devices     []map[string]any
 	restDevices map[string]map[string]any // keyed by device id for GET rest/device/{id}
 	calls       []portCall
-	err         error
 	ignorePuts  bool
 }
 
@@ -174,9 +173,6 @@ type portCall struct {
 
 func (f *fakePortAPI) Do(ctx context.Context, method, path string, in, out any) error {
 	f.calls = append(f.calls, portCall{method: method, path: path, body: in})
-	if f.err != nil {
-		return f.err
-	}
 	if method == http.MethodGet {
 		// GET rest/device/{id} — authoritative config
 		const restPrefix = "/proxy/network/api/s/default/rest/device/"

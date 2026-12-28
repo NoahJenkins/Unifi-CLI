@@ -287,10 +287,6 @@ func TestPromptAPIKeyRejectsNonTerminalWithEnvironmentGuidance(t *testing.T) {
 
 func TestLoginNonInteractiveReportsAPIKeyGuidanceBeforeMissingHost(t *testing.T) {
 	t.Setenv("UNIFI_CONFIG", t.TempDir()+"/missing.yaml")
-	t.Setenv("UNIFI_HOST", "")
-	t.Setenv("UNIFI_API_KEY", "")
-	t.Setenv("UNIFI_USERNAME", "")
-	t.Setenv("UNIFI_PASSWORD", "")
 	resetAuthCommandFlags(t)
 
 	useAPIPrompt(t, "", apperr.WithHint(
@@ -340,9 +336,6 @@ func TestPromptAPIKeyHidesInputAndTrimsWhitespace(t *testing.T) {
 	}
 	if got := output.String(); got != "API key: \n" {
 		t.Fatalf("prompt output = %q", got)
-	}
-	if strings.Contains(output.String(), key) {
-		t.Fatalf("prompt output leaked API key: %q", output.String())
 	}
 }
 

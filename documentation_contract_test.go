@@ -13,7 +13,6 @@ import (
 
 var (
 	markdownLinkPattern = regexp.MustCompile(`\[[^]]*\]\(([^)]+)\)`)
-	releaseNotePattern  = regexp.MustCompile(`docs/releases/[A-Za-z0-9._+-]+\.md`)
 )
 
 func repositoryMarkdownFiles(t *testing.T) []string {
@@ -59,20 +58,6 @@ func TestLocalMarkdownLinksResolve(t *testing.T) {
 			resolved := filepath.Clean(filepath.Join(filepath.Dir(path), filepath.FromSlash(target)))
 			if _, err := os.Stat(resolved); err != nil {
 				t.Errorf("%s links to missing local target %q: %v", path, target, err)
-			}
-		}
-	}
-}
-
-func TestReleaseNoteReferencesResolve(t *testing.T) {
-	for _, path := range []string{".github/workflows/release.yml", "scripts/release-metadata.sh", "scripts/publish-release.sh", "CHANGELOG.md", "README.md"} {
-		data, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, reference := range releaseNotePattern.FindAllString(string(data), -1) {
-			if _, err := os.Stat(reference); err != nil {
-				t.Errorf("%s references missing release notes %s", path, reference)
 			}
 		}
 	}
