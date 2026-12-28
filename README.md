@@ -97,7 +97,9 @@ controller, and saves it in the native credential store:
 
 On headless Linux without Secret Service, `unifi login --file-fallback`
 explicitly opts in to a protected local-state file. The fallback is never
-automatic. `UNIFI_API_KEY` is a process-only override for CI or scripts and is
+automatic. If the native store also holds a key for that controller, the
+fallback is used because it is newer, until a login saves to the native store
+and removes the fallback. `UNIFI_API_KEY` is a process-only override for CI or scripts and is
 not persisted. `unifi logout` removes only the saved local key for the selected
 controller; it does not call a remote logout endpoint.
 

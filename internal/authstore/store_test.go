@@ -257,6 +257,67 @@ func TestLoadUsesFallbackWhenKeyringRecordHasNoAPIKey(t *testing.T) {
 	}
 }
 
+func TestLoadPrefersFallbackSavedAfterNativeKey(t *testing.T) {
+	keyring := newMemoryKeyring()
+	store := NewStore(Options{Keyring: keyring, StateHome: t.TempDir(), GOOS: "linux"})
+	controller := "https://controller.example:443"
+	requireLoad := func(want string) {
+		t.Helper()
+		if key, found, err := store.Load(controller); err != nil || !found || key != want {
+			t.Fatalf("Load = key %q, found %t, err %v; want %q", key, found, err, want)
+		}
+	}
+
+	if err := store.Save(controller, "first-key", false); err != nil {
+		t.Fatal(err)
+	}
+	requireLoad("first-key")
+
+	keyring.getErr, keyring.setErr = ErrKeyringUnavailable, ErrKeyringUnavailable
+	if err := store.Save(controller, "second-key", true); err != nil {
+		t.Fatal(err)
+	}
+	requireLoad("second-key")
+
+	keyring.getErr, keyring.setErr = nil, nil
+	requireLoad("second-key")
+
+	if err := store.Save(controller, "third-key", false); err != nil {
+		t.Fatal(err)
+	}
+	requireLoad("third-key")
+}
+
+func TestLoadDoesNotUseNativeKeyWhenFallbackIsUnreadable(t *testing.T) {
+	keyring := newMemoryKeyring()
+	store := NewStore(Options{Keyring: keyring, StateHome: t.TempDir(), GOOS: "linux"})
+	controller := "https://controller.example:443"
+	if err := store.Save(controller, "older-key", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.writeFallback(apiKeyRecord{Controller: controller, APIKey: "newer-key"}); err != nil {
+		t.Fatal(err)
+	}
+	store.protectFile = func(string) error { return errors.New("file denied") }
+	if key, found, err := store.Load(controller); err == nil || found || key != "" {
+		t.Fatalf("Load = key %q, found %t, err %v; want failure", key, found, err)
+	}
+}
+
+func TestLoadUsesNativeKeyWhenFallbackRecordIsInvalid(t *testing.T) {
+	store := NewStore(Options{Keyring: newMemoryKeyring(), StateHome: t.TempDir(), GOOS: "linux"})
+	controller := "https://controller.example:443"
+	if err := store.Save(controller, "native-key", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.writeFallback(apiKeyRecord{Controller: controller}); err != nil {
+		t.Fatal(err)
+	}
+	if key, found, err := store.Load(controller); err != nil || !found || key != "native-key" {
+		t.Fatalf("Load = key %q, found %t, err %v; want native key", key, found, err)
+	}
+}
+
 func TestDeleteRemovesKeyringAndFallback(t *testing.T) {
 	keyring := newMemoryKeyring()
 	store := NewStore(Options{Keyring: keyring, StateHome: t.TempDir(), GOOS: "linux"})
