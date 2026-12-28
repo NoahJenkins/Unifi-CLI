@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/noahjenkins/unifi-cli/internal/apperr"
@@ -753,23 +754,29 @@ func assertSchemaV1(t *testing.T, raw string) {
 	assertSchemaV1Document(t, document)
 }
 
-func assertSchemaV1Document(t *testing.T, document any) {
-	t.Helper()
+// schemaV1 compiles the checked-in schema once per test binary. Compiling it for
+// each document took most of this package's test time.
+var schemaV1 = sync.OnceValues(func() (*jsonschema.Schema, error) {
 	data, err := os.ReadFile("../../schemas/schema-v1.json")
 	if err != nil {
-		t.Fatalf("read schema-v1: %v", err)
+		return nil, err
 	}
-	var schemaDocument any
-	if err := json.Unmarshal(data, &schemaDocument); err != nil {
-		t.Fatalf("decode schema-v1: %v", err)
+	var document any
+	if err := json.Unmarshal(data, &document); err != nil {
+		return nil, err
 	}
 	compiler := jsonschema.NewCompiler()
-	if err := compiler.AddResource("schema-v1.json", schemaDocument); err != nil {
-		t.Fatalf("add schema-v1 resource: %v", err)
+	if err := compiler.AddResource("schema-v1.json", document); err != nil {
+		return nil, err
 	}
-	schema, err := compiler.Compile("schema-v1.json")
+	return compiler.Compile("schema-v1.json")
+})
+
+func assertSchemaV1Document(t *testing.T, document any) {
+	t.Helper()
+	schema, err := schemaV1()
 	if err != nil {
-		t.Fatalf("compile schema-v1: %v", err)
+		t.Fatalf("load schema-v1: %v", err)
 	}
 	if err := schema.Validate(document); err != nil {
 		t.Fatalf("output violates schema-v1: %v", err)
