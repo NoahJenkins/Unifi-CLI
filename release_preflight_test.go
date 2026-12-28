@@ -10,6 +10,7 @@ import (
 )
 
 func TestReleasePreflightAllowsOnlyAbsentOrDraftExactTag(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		mode     string
@@ -26,6 +27,7 @@ func TestReleasePreflightAllowsOnlyAbsentOrDraftExactTag(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
 			output, err, _ := runReleasePreflight(t, test.mode, true)
 			if test.wantOK && err != nil {
 				t.Fatalf("preflight rejected %s release state: %v\n%s", test.name, err, output)
@@ -41,6 +43,7 @@ func TestReleasePreflightAllowsOnlyAbsentOrDraftExactTag(t *testing.T) {
 }
 
 func TestReleasePreflightUsesExactRepositoryAndTag(t *testing.T) {
+	t.Parallel()
 	_, err, args := runReleasePreflight(t, "draft", true)
 	if err != nil {
 		t.Fatal(err)
@@ -59,6 +62,7 @@ func TestReleasePreflightUsesExactRepositoryAndTag(t *testing.T) {
 }
 
 func TestReleasePreflightFailsClosedWithoutToken(t *testing.T) {
+	t.Parallel()
 	output, err, _ := runReleasePreflight(t, "draft", false)
 	if err == nil {
 		t.Fatalf("preflight accepted missing GH_TOKEN\n%s", output)

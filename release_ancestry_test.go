@@ -9,6 +9,7 @@ import (
 )
 
 func TestReleaseAncestryRequiresCommitOnMain(t *testing.T) {
+	t.Parallel()
 	repo := t.TempDir()
 	runGit := func(args ...string) string {
 		t.Helper()
@@ -46,6 +47,7 @@ func TestReleaseAncestryRequiresCommitOnMain(t *testing.T) {
 		{name: "outside main", commit: sideCommit, ok: false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			cmd := exec.Command("bash", filepath.Join(repoRoot(t), "scripts", "release-ancestry.sh"), tt.commit, "main")
 			cmd.Dir = repo
 			output, err := cmd.CombinedOutput()

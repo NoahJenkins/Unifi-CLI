@@ -11,6 +11,7 @@ import (
 )
 
 func TestPublishReleaseRequiresRemoteByteEqualityBeforePublication(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name      string
 		mode      string
@@ -21,6 +22,7 @@ func TestPublishReleaseRequiresRemoteByteEqualityBeforePublication(t *testing.T)
 		{name: "mismatched readback", mode: "corrupt", wantError: "downloaded asset bytes differ"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
 			output, err, calls := runReleasePublish(t, test.mode, true, true)
 			if test.wantOK && err != nil {
 				t.Fatalf("publish failed: %v\n%s", err, output)
@@ -40,6 +42,7 @@ func TestPublishReleaseRequiresRemoteByteEqualityBeforePublication(t *testing.T)
 }
 
 func TestPublishReleaseProcessesFinalChecksumWithoutNewline(t *testing.T) {
+	t.Parallel()
 	output, err, calls := runReleasePublish(t, "match", false, true)
 	if err != nil {
 		t.Fatalf("publish skipped the final unterminated checksum record: %v\n%s", err, output)
@@ -56,6 +59,7 @@ func TestPublishReleaseProcessesFinalChecksumWithoutNewline(t *testing.T) {
 }
 
 func TestPublishReleaseUsesReleaseIDForDraftOperations(t *testing.T) {
+	t.Parallel()
 	output, err, calls := runReleasePublish(t, "match", true, true)
 	if err != nil {
 		t.Fatalf("publish failed: %v\n%s", err, output)
@@ -78,6 +82,7 @@ func TestPublishReleaseUsesReleaseIDForDraftOperations(t *testing.T) {
 }
 
 func TestPublishReleaseCreatesDraftAndCapturesID(t *testing.T) {
+	t.Parallel()
 	output, err, calls := runReleasePublish(t, "match", true, false)
 	if err != nil {
 		t.Fatalf("publish failed: %v\n%s", err, output)
@@ -95,6 +100,7 @@ func TestPublishReleaseCreatesDraftAndCapturesID(t *testing.T) {
 }
 
 func TestPublishReleaseUsesTagDerivedPrereleaseState(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		tag  string
 		want string
@@ -103,6 +109,7 @@ func TestPublishReleaseUsesTagDerivedPrereleaseState(t *testing.T) {
 		{tag: "v1.0.0", want: "false"},
 	} {
 		t.Run(tt.tag, func(t *testing.T) {
+			t.Parallel()
 			output, err, calls := runReleasePublishTag(t, "match", true, false, tt.tag)
 			if err != nil {
 				t.Fatalf("publish failed: %v\n%s", err, output)

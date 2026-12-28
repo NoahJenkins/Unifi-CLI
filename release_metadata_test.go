@@ -9,6 +9,7 @@ import (
 )
 
 func TestReleaseMetadataDerivesStableAndPrereleaseValues(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		tag        string
 		prerelease string
@@ -19,6 +20,7 @@ func TestReleaseMetadataDerivesStableAndPrereleaseValues(t *testing.T) {
 		{tag: "v1.0.0-rc.2+build.7", prerelease: "true"},
 	} {
 		t.Run(tt.tag, func(t *testing.T) {
+			t.Parallel()
 			root := t.TempDir()
 			notesDir := filepath.Join(root, "docs", "releases")
 			if err := os.MkdirAll(notesDir, 0o755); err != nil {
@@ -47,8 +49,10 @@ func TestReleaseMetadataDerivesStableAndPrereleaseValues(t *testing.T) {
 }
 
 func TestReleaseMetadataRejectsMalformedTagsAndMismatchedNotes(t *testing.T) {
+	t.Parallel()
 	for _, tag := range []string{"1.0.0", "v01.0.0", "v1.0", "v1.0.0-", "v1.0.0-rc..2", "v1.0.0+"} {
 		t.Run(tag, func(t *testing.T) {
+			t.Parallel()
 			cmd := exec.Command("bash", "./scripts/release-metadata.sh", tag)
 			cmd.Env = append(os.Environ(), "RELEASE_SOURCE_ROOT="+t.TempDir())
 			if output, err := cmd.CombinedOutput(); err == nil {
@@ -58,6 +62,7 @@ func TestReleaseMetadataRejectsMalformedTagsAndMismatchedNotes(t *testing.T) {
 	}
 
 	t.Run("mismatched notes", func(t *testing.T) {
+		t.Parallel()
 		root := t.TempDir()
 		notesDir := filepath.Join(root, "docs", "releases")
 		if err := os.MkdirAll(notesDir, 0o755); err != nil {

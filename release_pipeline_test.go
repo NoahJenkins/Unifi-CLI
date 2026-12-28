@@ -492,6 +492,7 @@ func TestLinuxNativeKeyringCIInitializesUnlockedLoginCollection(t *testing.T) {
 }
 
 func TestSmokeRaceModeRunsOneRaceEnabledSuite(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	logPath := filepath.Join(tmp, "go.log")
 	writeExecutable := func(name, body string) {
