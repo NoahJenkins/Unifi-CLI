@@ -155,7 +155,9 @@ runners. The repository has no self-hosted runner pool.
 CI caches Go modules and build outputs. The platform test and fuzz jobs use
 their own pinned actions/cache keys and fall back to the newest older cache when
 go.sum changes. Other jobs use the setup-go cache and its go.sum key. Platform
-test jobs reuse compiled packages, never test results. Go setup stops after 3 minutes. CI Go jobs
+test jobs reuse compiled packages, never test results. The Windows test job
+keeps both Go caches in the runner's temporary directory, which is on a faster
+drive than the default location. Go setup stops after 3 minutes. CI Go jobs
 and the six release jobs that use setup-go resolve project modules in a
 separate 5-minute step. The write-capable publisher keeps its single-shell
 security boundary and runs a 5-minute module-download command before its Go
