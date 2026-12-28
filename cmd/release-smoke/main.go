@@ -1005,13 +1005,16 @@ func expectedArchiveName(version string, target target) string {
 	return fmt.Sprintf("unifi-cli_%s_%s_%s%s", version, target.goos, target.goarch, extension)
 }
 
+// resolveNamedArtifact returns the release file dist/<name>. The attest and
+// publish steps read that exact path, so a record that points anywhere else,
+// directly or through a symlink, is rejected.
 func resolveNamedArtifact(dist string, current artifact) (string, error) {
 	resolved, err := resolveArtifactPath(dist, current.Path)
 	if err != nil {
 		return "", err
 	}
-	if filepath.Base(resolved) != current.Name {
-		return "", fmt.Errorf("artifact name %q does not match path %q", current.Name, current.Path)
+	if resolved != filepath.Join(dist, current.Name) {
+		return "", fmt.Errorf("artifact %q with path %q must be at the top of dist", current.Name, current.Path)
 	}
 	return resolved, nil
 }
