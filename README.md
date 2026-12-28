@@ -330,8 +330,12 @@ Creation needs an explicit VLAN ID in `1..4009`. `gateway`, `switch`, and
 Server mode requires a complete range and lease value when the target mode
 cannot preserve them; relay mode requires one or more relay addresses. The CLI
 never invents a DHCP range. A management transition is accepted only when all
-required target-mode fields are present. Updates preserve and send the complete
-writable official document.
+required target-mode fields are present. It keeps the current VLAN ID unless
+`--vlan` is given. It also keeps the isolation, internet-access, and
+cellular-backup settings that the target mode supports, and the plan shows all
+three before and after. A setting that the current mode does not have gets the
+same value as on creation. Updates preserve and send the complete writable
+official document.
 
 `network update <id|name> --mdns-forwarding=true|false` sets the official
 `mdnsForwardingEnabled` field of one gateway-managed network. Switch-managed
