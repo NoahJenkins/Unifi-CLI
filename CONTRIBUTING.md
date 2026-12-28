@@ -52,14 +52,15 @@ For behavior changes:
    changes.
 
 ```bash
-./scripts/smoke.sh
-go test -race ./... -timeout 30m
+UNIFI_RACE=1 ./scripts/smoke.sh
 ./scripts/check-coverage.sh
 go run golang.org/x/vuln/cmd/govulncheck@v1.6.0 ./...
 ```
 
 The smoke script builds the CLI, checks `gofmt`, runs `go vet`, and runs the
-unit suite. Coverage must remain at or above the repository threshold for
+unit suite. `UNIFI_RACE=1` runs that suite with the race detector, so a second
+`go test` pass is not needed. The coverage script runs the `internal` packages
+without it. Coverage must remain at or above the repository threshold for
 `internal/cli`. Pull requests run the platform matrix; security-sensitive
 changes must also exercise negative paths for credential leakage, redirect
 handling, target drift, gate ordering, verification mismatch, and no-retry

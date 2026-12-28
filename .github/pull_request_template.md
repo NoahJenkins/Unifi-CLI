@@ -6,8 +6,7 @@
 
 <!-- List the commands or checks you ran. -->
 
-- [ ] `./scripts/smoke.sh`
-- [ ] `go test -race ./... -timeout 30m` when concurrency behavior changed
+- [ ] `UNIFI_RACE=1 ./scripts/smoke.sh`
 - [ ] `./scripts/check-coverage.sh` when CLI commands changed
 - [ ] Documentation updated for user-visible behavior
 
