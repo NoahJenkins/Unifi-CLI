@@ -1886,9 +1886,6 @@ func firewallExactFilterMode(in FirewallInput) bool {
 }
 
 func firewallStringSlice(value any) []string {
-	if value == nil {
-		return []string{}
-	}
 	values, ok := value.([]any)
 	if !ok {
 		if stringsValue, ok := value.([]string); ok {
@@ -1906,9 +1903,6 @@ func firewallStringSlice(value any) []string {
 }
 
 func mapField(m map[string]any, key string) map[string]any {
-	if m == nil {
-		return nil
-	}
 	value, _ := m[key].(map[string]any)
 	return value
 }

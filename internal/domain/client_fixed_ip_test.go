@@ -162,7 +162,7 @@ func TestClientFixedIPOfflineSetAndClearUseTheLegacyUserRecord(t *testing.T) {
 	t.Run("set", func(t *testing.T) {
 		api := newFixedIPAPI()
 		api.clients = api.clients[1:]
-		p, snapshot, err := domain.NewClientFixedIPService(api).Set(context.Background(), "Laptop", "192.168.1.50")
+		p, snapshot, err := domain.NewClientFixedIPService(api).SetOnNetwork(context.Background(), "Laptop", "192.168.1.50", "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -194,7 +194,7 @@ func TestClientFixedIPSetPlansWritesAndVerifiesReservation(t *testing.T) {
 	svc := domain.NewClientFixedIPService(api)
 	ctx := context.Background()
 
-	p, snapshot, err := svc.Set(ctx, "Laptop", "192.168.1.50")
+	p, snapshot, err := svc.SetOnNetwork(ctx, "Laptop", "192.168.1.50", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +218,7 @@ func TestClientFixedIPSetPlansWritesAndVerifiesReservation(t *testing.T) {
 		t.Fatal(err)
 	}
 	target, _ := prepared.Target()
-	got, err := svc.ApplySetPrepared(ctx, target, snapshot.ClientID, "192.168.1.50")
+	got, err := svc.ApplySetOnNetworkPrepared(ctx, target, snapshot.ClientID, "192.168.1.50", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -311,7 +311,7 @@ func TestClientFixedIPSetRejectsUnsafeAddressesWithoutWriting(t *testing.T) {
 			if tt.mutate != nil {
 				tt.mutate(api)
 			}
-			_, _, err := domain.NewClientFixedIPService(api).Set(context.Background(), "client-1", tt.fixedIP)
+			_, _, err := domain.NewClientFixedIPService(api).SetOnNetwork(context.Background(), "client-1", tt.fixedIP, "")
 			if !apperr.Is(err, tt.code) || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("error = %v, want %s containing %q", err, tt.code, tt.want)
 			}
@@ -327,7 +327,7 @@ func TestClientFixedIPRejectsNoOpsAndMissingIdentityFields(t *testing.T) {
 		api := newFixedIPAPI()
 		api.users[0]["use_fixedip"] = true
 		api.users[0]["fixed_ip"] = "192.168.1.50"
-		_, _, err := domain.NewClientFixedIPService(api).Set(context.Background(), "client-1", "192.168.1.50")
+		_, _, err := domain.NewClientFixedIPService(api).SetOnNetwork(context.Background(), "client-1", "192.168.1.50", "")
 		if !apperr.Is(err, apperr.ValidationFailed) || !strings.Contains(err.Error(), "already") {
 			t.Fatalf("error = %v, want no-op validation", err)
 		}
@@ -344,7 +344,7 @@ func TestClientFixedIPRejectsNoOpsAndMissingIdentityFields(t *testing.T) {
 	t.Run("missing user network ID", func(t *testing.T) {
 		api := newFixedIPAPI()
 		delete(api.users[0], "network_id")
-		_, _, err := domain.NewClientFixedIPService(api).Set(context.Background(), "client-1", "192.168.1.50")
+		_, _, err := domain.NewClientFixedIPService(api).SetOnNetwork(context.Background(), "client-1", "192.168.1.50", "")
 		if !apperr.Is(err, apperr.Conflict) || !strings.Contains(err.Error(), "network ID") {
 			t.Fatalf("error = %v, want missing network conflict", err)
 		}
@@ -353,7 +353,7 @@ func TestClientFixedIPRejectsNoOpsAndMissingIdentityFields(t *testing.T) {
 	t.Run("invalid user MAC", func(t *testing.T) {
 		api := newFixedIPAPI()
 		api.users[0]["mac"] = ""
-		_, _, err := domain.NewClientFixedIPService(api).Set(context.Background(), "client-1", "192.168.1.50")
+		_, _, err := domain.NewClientFixedIPService(api).SetOnNetwork(context.Background(), "client-1", "192.168.1.50", "")
 		if !apperr.Is(err, apperr.Conflict) || !strings.Contains(err.Error(), "MAC address") {
 			t.Fatalf("error = %v, want MAC conflict", err)
 		}
@@ -362,7 +362,7 @@ func TestClientFixedIPRejectsNoOpsAndMissingIdentityFields(t *testing.T) {
 	t.Run("ambiguous user name", func(t *testing.T) {
 		api := newFixedIPAPI()
 		api.users[1]["name"] = "Laptop"
-		_, _, err := domain.NewClientFixedIPService(api).Set(context.Background(), "Laptop", "192.168.1.50")
+		_, _, err := domain.NewClientFixedIPService(api).SetOnNetwork(context.Background(), "Laptop", "192.168.1.50", "")
 		if !apperr.Is(err, apperr.AmbiguousID) {
 			t.Fatalf("error = %v, want ambiguous_id", err)
 		}
@@ -372,7 +372,7 @@ func TestClientFixedIPRejectsNoOpsAndMissingIdentityFields(t *testing.T) {
 func TestClientFixedIPApplyRejectsDriftBeforeWrite(t *testing.T) {
 	api := newFixedIPAPI()
 	svc := domain.NewClientFixedIPService(api)
-	p, snapshot, err := svc.Set(context.Background(), "client-1", "192.168.1.50")
+	p, snapshot, err := svc.SetOnNetwork(context.Background(), "client-1", "192.168.1.50", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -383,7 +383,7 @@ func TestClientFixedIPApplyRejectsDriftBeforeWrite(t *testing.T) {
 	target, _ := prepared.Target()
 	api.network["ip_subnet"] = "192.168.1.1/25"
 
-	_, err = svc.ApplySetPrepared(context.Background(), target, snapshot.ClientID, "192.168.1.50")
+	_, err = svc.ApplySetOnNetworkPrepared(context.Background(), target, snapshot.ClientID, "192.168.1.50", "")
 	if !apperr.Is(err, apperr.Conflict) || !strings.Contains(err.Error(), "target changed") {
 		t.Fatalf("error = %v, want drift conflict", err)
 	}
@@ -396,7 +396,7 @@ func TestClientFixedIPApplyRejectsPostWriteMismatchWithoutRetry(t *testing.T) {
 	api := newFixedIPAPI()
 	api.ignorePUT = true
 	svc := domain.NewClientFixedIPService(api)
-	p, snapshot, err := svc.Set(context.Background(), "client-1", "192.168.1.50")
+	p, snapshot, err := svc.SetOnNetwork(context.Background(), "client-1", "192.168.1.50", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -406,7 +406,7 @@ func TestClientFixedIPApplyRejectsPostWriteMismatchWithoutRetry(t *testing.T) {
 	}
 	target, _ := prepared.Target()
 
-	_, err = svc.ApplySetPrepared(context.Background(), target, snapshot.ClientID, "192.168.1.50")
+	_, err = svc.ApplySetOnNetworkPrepared(context.Background(), target, snapshot.ClientID, "192.168.1.50", "")
 	if !apperr.Is(err, apperr.Conflict) || !strings.Contains(err.Error(), "verification failed") {
 		t.Fatalf("error = %v, want verification conflict", err)
 	}
@@ -456,7 +456,7 @@ func TestClientFixedIPTranslatesOfficialClientIDToLegacyUserID(t *testing.T) {
 		"_id": "legacy-network", "name": "LAN", "ip_subnet": "192.0.2.1/24", "dhcpd_enabled": true,
 	}}
 
-	p, snapshot, err := domain.NewClientFixedIPService(api).Set(context.Background(), officialWirelessID, "192.0.2.60")
+	p, snapshot, err := domain.NewClientFixedIPService(api).SetOnNetwork(context.Background(), officialWirelessID, "192.0.2.60", "")
 	if err != nil {
 		t.Fatal(err)
 	}

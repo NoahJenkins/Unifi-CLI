@@ -78,11 +78,7 @@ func (s *TrafficListService) Get(ctx context.Context, query string) (TrafficList
 	if err != nil {
 		return TrafficList{}, err
 	}
-	raw, err := fetchOfficialSiteDetail(s.api, ctx, item.ID, "traffic-matching-lists")
-	if err != nil {
-		return TrafficList{}, err
-	}
-	return normalizeTrafficList(raw), nil
+	return s.getByID(ctx, item.ID)
 }
 
 func (s *TrafficListService) Create(_ context.Context, in TrafficListInput) (plan.Plan, error) {

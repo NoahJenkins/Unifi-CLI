@@ -58,7 +58,7 @@ func TestPinnedProtocolContradictionAndCorrection(t *testing.T) {
 			}
 			schemas := doc["components"].(map[string]any)["schemas"].(map[string]any)
 			schemas["Firewall policy IPv4 named protocol"].(map[string]any)["discriminator"].(map[string]any)["propertyName"] = "wrong"
-			if err := correctNamedProtocolEnums(p, doc); err == nil {
+			if err := correctNamedProtocolEnums(doc); err == nil {
 				t.Fatal("unexpected shape corrected")
 			}
 		})

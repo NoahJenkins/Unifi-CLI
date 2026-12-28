@@ -58,7 +58,7 @@ func NewValidator(profile Profile, cacheDir string) (*Validator, error) {
 	if metadata["version"] != profile.Version || doc["openapi"] != "3.1.0" {
 		return nil, fmt.Errorf("contract version mismatch")
 	}
-	if err := correctNamedProtocolEnums(profile, doc); err != nil {
+	if err := correctNamedProtocolEnums(doc); err != nil {
 		return nil, err
 	}
 	v.engine, err = newSchemaEngine(doc)

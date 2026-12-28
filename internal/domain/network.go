@@ -294,9 +294,6 @@ func (s *NetworkService) resolveOfficialDocument(ctx context.Context, query stri
 	if err != nil {
 		return networkDocument{}, err
 	}
-	if strField(wire, "id") != selected.ID {
-		return networkDocument{}, apperr.New(apperr.Conflict, "official network detail returned an ambiguous ID")
-	}
 	return networkDocument{normalized: NormalizeNetwork(wire), wire: deepCloneMap(wire)}, nil
 }
 

@@ -269,7 +269,7 @@ func TestPortServiceUpdatePlanAndApply(t *testing.T) {
 	svc := domain.NewPortService(api)
 
 	in := domain.PortInput{POE: "off", SetPOE: true}
-	pl, cur, err := svc.Update(context.Background(), "Switch-Core", 12, in)
+	pl, cur, _, err := svc.PrepareUpdate(context.Background(), "Switch-Core", 12, in)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -375,7 +375,7 @@ func TestPortUpdateRejectsUnboundOrLossyOverrideDocuments(t *testing.T) {
 				devices:     devicesWithPorts(),
 				restDevices: map[string]map[string]any{"sw1": tt.rest},
 			}
-			_, _, err := domain.NewPortService(api).Update(context.Background(), "Switch-Core", 12, domain.PortInput{POE: "off", SetPOE: true})
+			_, _, _, err := domain.NewPortService(api).PrepareUpdate(context.Background(), "Switch-Core", 12, domain.PortInput{POE: "off", SetPOE: true})
 			if !apperr.Is(err, apperr.Conflict) {
 				t.Fatalf("error = %v, want conflict", err)
 			}
@@ -414,7 +414,7 @@ func TestPortServiceUpdatePlansFromAuthoritativeRestOverrides(t *testing.T) {
 	}
 	svc := domain.NewPortService(api)
 
-	pl, cur, err := svc.Update(context.Background(), "Switch-Core", 12, domain.PortInput{POE: "off", SetPOE: true})
+	pl, cur, _, err := svc.PrepareUpdate(context.Background(), "Switch-Core", 12, domain.PortInput{POE: "off", SetPOE: true})
 	if err != nil {
 		t.Fatal(err)
 	}
