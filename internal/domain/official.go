@@ -1,10 +1,12 @@
 package domain
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"net/http"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -149,6 +151,58 @@ func fetchOfficialSite(api any, ctx context.Context, parts ...string) ([]map[str
 		return nil, err
 	}
 	return fetcher.FetchOfficialObjects(ctx, path)
+}
+
+// listOfficialByName lists a site collection, ordered by name and then ID.
+func listOfficialByName[T resolve.Identifiable](ctx context.Context, api any, normalize func(map[string]any) T, parts ...string) ([]T, error) {
+	raw, err := fetchOfficialSite(api, ctx, parts...)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]T, 0, len(raw))
+	for _, item := range raw {
+		items = append(items, normalize(item))
+	}
+	slices.SortStableFunc(items, func(a, b T) int {
+		return cmp.Or(cmp.Compare(a.GetName(), b.GetName()), cmp.Compare(a.GetID(), b.GetID()))
+	})
+	return items, nil
+}
+
+// getOfficialDetail reads the full document of the one item that matches query.
+func getOfficialDetail[T resolve.Identifiable](ctx context.Context, api any, items []T, normalize func(map[string]any) T, query string, parts ...string) (T, error) {
+	var zero T
+	item, err := resolve.One(items, query)
+	if err != nil {
+		return zero, err
+	}
+	raw, err := fetchOfficialSiteDetail(api, ctx, item.GetID(), parts...)
+	if err != nil {
+		return zero, err
+	}
+	return normalize(raw), nil
+}
+
+// resolveOfficialDocument finds the one mutation target that matches query and
+// returns it with a copy of its complete document.
+func resolveOfficialDocument[T resolve.Identifiable](ctx context.Context, api any, normalize func(map[string]any) T, query, label string, parts ...string) (T, map[string]any, error) {
+	var zero T
+	items, err := listOfficialByName(ctx, api, normalize, parts...)
+	if err != nil {
+		return zero, nil, err
+	}
+	selected, err := resolve.One(items, query)
+	if err != nil {
+		return zero, nil, err
+	}
+	if !looksLikeUUID(selected.GetID()) {
+		return zero, nil, apperr.Newf(apperr.Conflict, "official %s target has an invalid ID", label)
+	}
+	wire, err := fetchOfficialSiteDetail(api, ctx, selected.GetID(), parts...)
+	if err != nil {
+		return zero, nil, err
+	}
+	return normalize(wire), deepCloneMap(wire), nil
 }
 
 func errOfficialCollectionUnavailable() error {

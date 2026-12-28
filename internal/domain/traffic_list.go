@@ -6,13 +6,11 @@ import (
 	"net/http"
 	"net/netip"
 	"reflect"
-	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/noahjenkins/unifi-cli/internal/apperr"
 	"github.com/noahjenkins/unifi-cli/internal/plan"
-	"github.com/noahjenkins/unifi-cli/internal/resolve"
 )
 
 type TrafficListItem struct {
@@ -48,25 +46,7 @@ func NewTrafficListService(api SwitchingAPI) *TrafficListService {
 }
 
 func (s *TrafficListService) List(ctx context.Context) ([]TrafficList, error) {
-	path, err := s.api.IntegrationSitePath(ctx, "traffic-matching-lists")
-	if err != nil {
-		return nil, err
-	}
-	raw, err := s.api.FetchOfficialObjects(ctx, path)
-	if err != nil {
-		return nil, err
-	}
-	items := make([]TrafficList, 0, len(raw))
-	for _, value := range raw {
-		items = append(items, normalizeTrafficList(value))
-	}
-	sort.SliceStable(items, func(i, j int) bool {
-		if items[i].Name != items[j].Name {
-			return items[i].Name < items[j].Name
-		}
-		return items[i].ID < items[j].ID
-	})
-	return items, nil
+	return listOfficialByName(ctx, s.api, normalizeTrafficList, "traffic-matching-lists")
 }
 
 func (s *TrafficListService) Get(ctx context.Context, query string) (TrafficList, error) {
@@ -74,11 +54,7 @@ func (s *TrafficListService) Get(ctx context.Context, query string) (TrafficList
 	if err != nil {
 		return TrafficList{}, err
 	}
-	item, err := resolve.One(items, query)
-	if err != nil {
-		return TrafficList{}, err
-	}
-	return s.getByID(ctx, item.ID)
+	return getOfficialDetail(ctx, s.api, items, normalizeTrafficList, query, "traffic-matching-lists")
 }
 
 func (s *TrafficListService) Create(_ context.Context, in TrafficListInput) (plan.Plan, error) {

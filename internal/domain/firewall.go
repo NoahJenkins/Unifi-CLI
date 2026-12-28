@@ -213,25 +213,7 @@ func NewFirewallService(api FirewallAPI) *FirewallService {
 }
 
 func (s *FirewallService) ListZones(ctx context.Context) ([]FirewallZone, error) {
-	path, err := s.api.IntegrationSitePath(ctx, "firewall", "zones")
-	if err != nil {
-		return nil, err
-	}
-	raw, err := s.api.FetchOfficialObjects(ctx, path)
-	if err != nil {
-		return nil, err
-	}
-	zones := make([]FirewallZone, 0, len(raw))
-	for _, item := range raw {
-		zones = append(zones, NormalizeFirewallZone(item))
-	}
-	sort.SliceStable(zones, func(i, j int) bool {
-		if zones[i].Name != zones[j].Name {
-			return zones[i].Name < zones[j].Name
-		}
-		return zones[i].ID < zones[j].ID
-	})
-	return zones, nil
+	return listOfficialByName(ctx, s.api, NormalizeFirewallZone, "firewall", "zones")
 }
 
 func (s *FirewallService) GetZone(ctx context.Context, query string) (FirewallZone, error) {
@@ -1069,7 +1051,7 @@ func (s *FirewallService) prepareUpdate(ctx context.Context, query string, in Fi
 			if !ok || rawScope == nil {
 				return firewallPolicyDocument{}, nil, apperr.New(apperr.Internal, "official firewall policy has malformed ipProtocolScope")
 			}
-			scope := deepCloneFirewallMap(rawScope)
+			scope := deepCloneMap(rawScope)
 			scope["ipVersion"] = strings.ToUpper(in.IPVersion)
 			body["ipProtocolScope"] = scope
 		} else {
@@ -1100,7 +1082,7 @@ func firewallEndpointForUpdate(body map[string]any, field string) (map[string]an
 	if !ok || endpoint == nil || strField(endpoint, "zoneId") == "" {
 		return nil, apperr.Newf(apperr.Internal, "controller firewall policy has malformed %s endpoint", field)
 	}
-	return deepCloneFirewallMap(endpoint), nil
+	return deepCloneMap(endpoint), nil
 }
 
 func (s *FirewallService) resolveReorder(ctx context.Context, in FirewallReorder) (resolvedFirewallReorder, error) {
@@ -1230,7 +1212,7 @@ func (s *FirewallService) listPolicyDocuments(ctx context.Context) ([]firewallPo
 		if normalizeErr != nil {
 			return nil, normalizeErr
 		}
-		docs = append(docs, firewallPolicyDocument{normalized: normalized, wire: deepCloneFirewallMap(item)})
+		docs = append(docs, firewallPolicyDocument{normalized: normalized, wire: deepCloneMap(item)})
 	}
 	sort.SliceStable(docs, func(i, j int) bool {
 		if docs[i].normalized.Index != docs[j].normalized.Index {
@@ -1306,7 +1288,7 @@ func validateFirewallTrafficFilterForRead(endpoint map[string]any) error {
 	}
 	if ipValue, present := raw["ipAddressFilter"]; present {
 		ipFilter, ok := ipValue.(map[string]any)
-		if !ok || !validFirewallIPAddressFilterForRead(ipFilter) {
+		if !ok || !validFirewallItemFilterForRead(ipFilter, "IP_ADDRESSES", validFirewallIPAddressItemForRead) {
 			return fmt.Errorf("IP-address filter is invalid")
 		}
 	} else if strings.EqualFold(typeValue, "IP_ADDRESS") {
@@ -1314,14 +1296,16 @@ func validateFirewallTrafficFilterForRead(endpoint map[string]any) error {
 	}
 	if portValue, present := raw["portFilter"]; present {
 		portFilter, ok := portValue.(map[string]any)
-		if !ok || !validFirewallPortFilterForRead(portFilter) {
+		if !ok || !validFirewallItemFilterForRead(portFilter, "PORTS", validFirewallPortItemForRead) {
 			return fmt.Errorf("port filter is invalid")
 		}
 	}
 	return nil
 }
 
-func validFirewallIPAddressFilterForRead(raw map[string]any) bool {
+// validFirewallItemFilterForRead accepts a filter that lists its items under
+// itemsType, or one that refers to a traffic matching list.
+func validFirewallItemFilterForRead(raw map[string]any, itemsType string, validItem func(map[string]any) bool) bool {
 	if _, ok := raw["matchOpposite"].(bool); !ok {
 		return false
 	}
@@ -1330,14 +1314,14 @@ func validFirewallIPAddressFilterForRead(raw map[string]any) bool {
 		return false
 	}
 	switch strings.ToUpper(typeValue) {
-	case "IP_ADDRESSES":
+	case itemsType:
 		items, ok := raw["items"].([]any)
 		if !ok || len(items) == 0 || !firewallMapHasOnlyKeys(raw, "type", "matchOpposite", "items") {
 			return false
 		}
 		for _, value := range items {
 			item, ok := value.(map[string]any)
-			if !ok || !validFirewallIPAddressItemForRead(item) {
+			if !ok || !validItem(item) {
 				return false
 			}
 		}
@@ -1363,35 +1347,6 @@ func validFirewallIPAddressItemForRead(item map[string]any) bool {
 		start, startOK := item["start"].(string)
 		stop, stopOK := item["stop"].(string)
 		return startOK && stopOK && start != "" && stop != "" && firewallMapHasOnlyKeys(item, "type", "start", "stop")
-	default:
-		return false
-	}
-}
-
-func validFirewallPortFilterForRead(raw map[string]any) bool {
-	if _, ok := raw["matchOpposite"].(bool); !ok {
-		return false
-	}
-	typeValue, ok := raw["type"].(string)
-	if !ok {
-		return false
-	}
-	switch strings.ToUpper(typeValue) {
-	case "PORTS":
-		items, ok := raw["items"].([]any)
-		if !ok || len(items) == 0 || !firewallMapHasOnlyKeys(raw, "type", "matchOpposite", "items") {
-			return false
-		}
-		for _, value := range items {
-			item, ok := value.(map[string]any)
-			if !ok || !validFirewallPortItemForRead(item) {
-				return false
-			}
-		}
-		return true
-	case "TRAFFIC_MATCHING_LIST":
-		id, ok := raw["trafficMatchingListId"].(string)
-		return ok && id != "" && firewallMapHasOnlyKeys(raw, "type", "matchOpposite", "trafficMatchingListId")
 	default:
 		return false
 	}
@@ -1633,7 +1588,7 @@ func firewallProtocolParts(wire map[string]any) (string, string) {
 }
 
 func firewallWritableDocument(raw map[string]any) map[string]any {
-	body := deepCloneFirewallMap(raw)
+	body := deepCloneMap(raw)
 	delete(body, "id")
 	delete(body, "index")
 	delete(body, "metadata")
@@ -1641,7 +1596,7 @@ func firewallWritableDocument(raw map[string]any) map[string]any {
 }
 
 func firewallPolicyResponseView(body map[string]any, existing FirewallRule) map[string]any {
-	view := deepCloneFirewallMap(body)
+	view := deepCloneMap(body)
 	view["id"] = existing.ID
 	view["index"] = existing.Index
 	view["metadata"] = map[string]any{"origin": existing.Origin}
@@ -1914,32 +1869,4 @@ func intField(m map[string]any, keys ...string) int {
 		}
 	}
 	return 0
-}
-
-func deepCloneFirewallMap(in map[string]any) map[string]any {
-	if in == nil {
-		return nil
-	}
-	out := make(map[string]any, len(in))
-	for key, value := range in {
-		out[key] = deepCloneFirewallValue(value)
-	}
-	return out
-}
-
-func deepCloneFirewallValue(value any) any {
-	switch typed := value.(type) {
-	case map[string]any:
-		return deepCloneFirewallMap(typed)
-	case []any:
-		out := make([]any, len(typed))
-		for i, item := range typed {
-			out[i] = deepCloneFirewallValue(item)
-		}
-		return out
-	case []string:
-		return append([]string(nil), typed...)
-	default:
-		return typed
-	}
 }
