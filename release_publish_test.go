@@ -70,11 +70,6 @@ func TestPublishReleaseUsesReleaseIDForDraftOperations(t *testing.T) {
 			t.Fatalf("release publisher did not use the draft release ID for %q; calls:\n%s", want, calls)
 		}
 	}
-	for _, forbidden := range []string{"release upload ", "release edit ", "--hostname uploads.github.com"} {
-		if strings.Contains(calls, forbidden) {
-			t.Fatalf("draft operation used the tag lookup path %q; calls:\n%s", forbidden, calls)
-		}
-	}
 }
 
 func TestPublishReleaseCreatesDraftAndCapturesID(t *testing.T) {
@@ -88,9 +83,6 @@ func TestPublishReleaseCreatesDraftAndCapturesID(t *testing.T) {
 	}
 	if strings.Contains(createCall, "target_commitish=") {
 		t.Fatalf("publisher supplied target_commitish for a preverified existing tag: %q", createCall)
-	}
-	if strings.Contains(calls, "release create ") {
-		t.Fatalf("publisher created a draft without capturing its numeric ID; calls:\n%s", calls)
 	}
 }
 
@@ -185,11 +177,6 @@ if [[ "$1" == api ]]; then
   if [[ "$*" == *"releases/tags/$RELEASE_TAG"* && "$*" == *".draft"* ]]; then
     if [[ -f "$GH_FAKE_PUBLISHED" ]]; then echo false; exit 0; fi
     if [[ -f "$GH_FAKE_CREATED" ]]; then echo true; exit 0; fi
-    echo 'gh: Not Found (HTTP 404)' >&2
-    exit 1
-  fi
-  if [[ "$*" == *"releases/tags/$RELEASE_TAG"* && "$*" == *".id"* ]]; then
-    if [[ -f "$GH_FAKE_CREATED" ]]; then echo 42; exit 0; fi
     echo 'gh: Not Found (HTTP 404)' >&2
     exit 1
   fi

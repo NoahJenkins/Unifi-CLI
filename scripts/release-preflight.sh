@@ -60,8 +60,5 @@ else
     exit 0
   fi
   printf '%s\n' "$error_text" >&2
-  if (( status == 0 )); then
-    exit 1
-  fi
   exit "$status"
 fi

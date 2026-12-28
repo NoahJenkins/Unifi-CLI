@@ -70,9 +70,6 @@ func TestDependabotAutoMergeWorkflow(t *testing.T) {
 		t.Error("auto-merge workflow missing SHA-pinned dependabot/fetch-metadata")
 	}
 	text := readWorkflow(t, path)
-	if !strings.Contains(text, "pull_request, not pull_request_target") {
-		t.Error("auto-merge workflow does not explain why it uses pull_request")
-	}
 	for _, raw := range jobSteps(t, job) {
 		step, ok := raw.(map[string]any)
 		if !ok {

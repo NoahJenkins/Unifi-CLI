@@ -88,15 +88,6 @@ sboms:
       - --output
       - cyclonedx-json=$document
 
-changelog:
-  use: git
-  sort: asc
-  filters:
-    exclude:
-      - "^docs:"
-      - "^test:"
-      - "^chore:"
-
 release:
   draft: true
   replace_existing_draft: true

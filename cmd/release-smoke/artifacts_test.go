@@ -51,7 +51,6 @@ func TestVerifyArtifactsRejectsNonNativeBinaryThatDiffersFromTrustedBuild(t *tes
 			break
 		}
 	}
-	fixture.binaries = cloneFixtureBinaries(fixture.binaries)
 	fixture.binaries[selected] = append(slices.Clone(fixture.binaries[selected]), 0)
 	fixture.replaceArchive(t, selected, fixture.validArchiveEntries(selected))
 	fixture.writeSBOM(t, selected, fixture.sbom(selected, fixture.archiveName(selected), smokeVersion, true))
@@ -113,14 +112,6 @@ func TestBuildTrustedSourceManifestUsesExactGitCommitObjects(t *testing.T) {
 		}
 	}
 	t.Fatal("trusted source manifest omitted README.md")
-}
-
-func cloneFixtureBinaries(in map[target][]byte) map[target][]byte {
-	out := make(map[target][]byte, len(in))
-	for key, value := range in {
-		out[key] = slices.Clone(value)
-	}
-	return out
 }
 
 func TestWriteExtractedRejectsEntryLimitOverflow(t *testing.T) {
