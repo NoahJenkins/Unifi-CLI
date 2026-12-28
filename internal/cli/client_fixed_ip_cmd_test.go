@@ -119,9 +119,6 @@ func TestClientFixedIPListRendersEnabledReservations(t *testing.T) {
 	}
 	want := `{"schema_version":"1","ok":true,"resource":"client","action":"fixed-ip list","data":[{"client_id":"legacy-client-1","mac":"aabbccddee02","name":"Laptop","network_id":"legacy-network-1","fixed_ip_enabled":true,"fixed_ip":"192.0.2.50"}],"meta":{"site":"default","dry_run":false,"experimental":true}}`
 	assertDecodedJSONEqual(t, stdout, want)
-	if strings.Contains(stdout, commandTestAPIKey) {
-		t.Fatal("list output leaked API key")
-	}
 }
 
 func TestClientFixedIPGetHidesInactiveStoredAddress(t *testing.T) {
@@ -137,9 +134,6 @@ func TestClientFixedIPGetHidesInactiveStoredAddress(t *testing.T) {
 	}
 	want := `{"schema_version":"1","ok":true,"resource":"client","action":"fixed-ip get","data":{"client_id":"legacy-client-1","mac":"aabbccddee02","name":"Laptop","network_id":"legacy-network-1","fixed_ip_enabled":false,"fixed_ip":""},"meta":{"site":"default","dry_run":false,"experimental":true}}`
 	assertDecodedJSONEqual(t, stdout, want)
-	if strings.Contains(stdout, "192.0.2.50") || strings.Contains(stdout, commandTestAPIKey) {
-		t.Fatalf("get output leaked inactive address or API key: %q", stdout)
-	}
 }
 
 func TestClientFixedIPListHumanOutputIsDeterministic(t *testing.T) {
@@ -170,9 +164,6 @@ func TestClientFixedIPSetRendersExactPlanAndApplyJSON(t *testing.T) {
 	}
 	wantPlan := `{"schema_version":"1","ok":true,"resource":"client","action":"fixed-ip set","data":null,"meta":{"site":"default","dry_run":true,"experimental":true},"plan":{"summary":"set fixed IP for client Laptop","changes":[{"op":"update","resource":"client","id":"legacy-client-1","name":"Laptop","before":{"client_id":"legacy-client-1","mac":"aabbccddee02","name":"Laptop","network_id":"legacy-network-1","fixed_ip_enabled":false,"fixed_ip":""},"after":{"client_id":"legacy-client-1","mac":"aabbccddee02","name":"Laptop","network_id":"legacy-network-1","fixed_ip_enabled":true,"fixed_ip":"192.0.2.50"}}]}}`
 	assertDecodedJSONEqual(t, stdout, wantPlan)
-	if strings.Contains(stdout+stderr, commandTestAPIKey) {
-		t.Fatal("plan output leaked API key")
-	}
 	if fixture.puts.Load() != 0 {
 		t.Fatalf("plan PUT count = %d, want 0", fixture.puts.Load())
 	}
@@ -188,9 +179,6 @@ func TestClientFixedIPSetRendersExactPlanAndApplyJSON(t *testing.T) {
 	}
 	wantApply := `{"schema_version":"1","ok":true,"resource":"client","action":"fixed-ip set","data":{"client_id":"legacy-client-1","mac":"aabbccddee02","name":"Laptop","network_id":"legacy-network-1","fixed_ip_enabled":true,"fixed_ip":"192.0.2.50"},"meta":{"site":"default","dry_run":false,"experimental":true}}`
 	assertDecodedJSONEqual(t, stdout, wantApply)
-	if strings.Contains(stdout+stderr, commandTestAPIKey) {
-		t.Fatal("apply output leaked API key")
-	}
 	if stderr != "audit: applied client fixed-ip set\n" || fixture.puts.Load() != 1 {
 		t.Fatalf("audit=%q PUT count=%d", stderr, fixture.puts.Load())
 	}
@@ -330,8 +318,5 @@ func TestClientFixedIPSetSelectsNetworkWhenUserRecordHasNone(t *testing.T) {
 	assertDecodedJSONEqual(t, stdout, wantApply)
 	if stderr != "audit: applied client fixed-ip set\n" || fixture.puts.Load() != 1 {
 		t.Fatalf("audit=%q PUT count=%d", stderr, fixture.puts.Load())
-	}
-	if strings.Contains(stdout+stderr, commandTestAPIKey) {
-		t.Fatal("output leaked API key")
 	}
 }

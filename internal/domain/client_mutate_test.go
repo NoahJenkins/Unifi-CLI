@@ -14,15 +14,11 @@ import (
 type mutateClientAPI struct {
 	sta              []map[string]any
 	calls            []mutateCall
-	err              error
 	afterMutationMAC string
 }
 
 func (f *mutateClientAPI) Do(ctx context.Context, method, path string, in, out any) error {
 	f.calls = append(f.calls, mutateCall{method: method, path: path, body: in})
-	if f.err != nil {
-		return f.err
-	}
 	if method == http.MethodGet {
 		b, err := json.Marshal(f.sta)
 		if err != nil {

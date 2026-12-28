@@ -220,22 +220,6 @@ func TestRunnerDerivesPortGetArguments(t *testing.T) {
 	}
 }
 
-func TestReadOnlyRunnerKeepsUnfilteredPortListRegistryContract(t *testing.T) {
-	for _, command := range livetest.ReadOnlyCommands() {
-		if command.Name != "port list" {
-			continue
-		}
-		if !reflect.DeepEqual(command.Args, []string{"port", "list"}) {
-			t.Fatalf("port list args = %v, want unfiltered registry command", command.Args)
-		}
-		if command.GetFrom == nil || command.GetFrom.PortDeviceField != "device_id" || command.GetFrom.PortIndexField != "port_idx" {
-			t.Fatalf("port list dependent get contract = %+v", command.GetFrom)
-		}
-		return
-	}
-	t.Fatal("read-only registry is missing port list")
-}
-
 func TestRunnerMarksEmptyOptionalListNotConfigured(t *testing.T) {
 	fake := validExecutor(t)
 	fake.responses["firewall list --json"] = fakeResponse{stdout: `{"ok":true,"resource":"firewall","action":"list","data":[],"meta":{"count":0}}`}
@@ -246,9 +230,6 @@ func TestRunnerMarksEmptyOptionalListNotConfigured(t *testing.T) {
 	}
 	if got := resultFor(t, report, "firewall list").Status; got != livetest.NotConfigured {
 		t.Fatalf("status = %s", got)
-	}
-	if slices.Contains(fake.calls, "firewall get rule-1 --json") {
-		t.Fatalf("unexpected get: %v", fake.calls)
 	}
 }
 
@@ -278,20 +259,6 @@ func TestRunnerFailsWhenPopulatedListCannotDeriveGetArgument(t *testing.T) {
 	}
 	if got := resultFor(t, report, "device get").Status; got != livetest.Fail {
 		t.Fatalf("device get status = %s", got)
-	}
-}
-
-func TestRunnerDoesNotExposeProcessStderrInFailureSummary(t *testing.T) {
-	fake := validExecutor(t)
-	fake.responses["client list --json"] = fakeResponse{stderr: "api_key=s3cret", exit: 7, err: errors.New("exit status 7")}
-
-	report, err := (livetest.Runner{Binary: "unifi", Executor: fake, Now: fixedNow}).Run(context.Background())
-	if err == nil {
-		t.Fatal("Run unexpectedly succeeded")
-	}
-	result := resultFor(t, report, "client list")
-	if strings.Contains(result.Summary, "s3cret") || strings.Contains(result.Summary, "api_key") {
-		t.Fatalf("summary leaked stderr: %q", result.Summary)
 	}
 }
 

@@ -20,7 +20,6 @@ type stableDNSAPI struct {
 	records         []map[string]any
 	byID            map[string]map[string]any
 	createResponse  map[string]any
-	mutationErr     error
 	keepDeletedName bool
 	fetchCalls      []string
 	calls           []dnsCall
@@ -33,9 +32,6 @@ func (f *stableDNSAPI) FetchOfficialObjects(_ context.Context, path string) ([]m
 
 func (f *stableDNSAPI) Do(_ context.Context, method, path string, in, out any) error {
 	f.calls = append(f.calls, dnsCall{method: method, path: path, body: in})
-	if method != http.MethodGet && f.mutationErr != nil {
-		return f.mutationErr
-	}
 	id := path[strings.LastIndex(path, "/")+1:]
 	switch method {
 	case http.MethodGet:

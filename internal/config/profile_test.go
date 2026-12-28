@@ -191,8 +191,6 @@ func TestResolveSelectionPrecedenceAndConflicts(t *testing.T) {
 }
 
 func TestResolveSelectionUsesDefaultWithoutMarker(t *testing.T) {
-	t.Setenv("UNIFI_CONFIG", "")
-	t.Setenv("UNIFI_PROFILE", "")
 	configHome := t.TempDir()
 	store := config.NewProfileStore(config.ProfileOptions{ConfigHome: configHome})
 	got, err := config.ResolveSelection("", "", store)
@@ -362,9 +360,6 @@ func TestProfileStoreSelectedRejectsUnsafeMarkers(t *testing.T) {
 }
 
 func TestResolveSelectionRejectsInvalidProfileAndMarker(t *testing.T) {
-	t.Setenv("UNIFI_CONFIG", "")
-	t.Setenv("UNIFI_PROFILE", "")
-
 	configHome := t.TempDir()
 	store := config.NewProfileStore(config.ProfileOptions{ConfigHome: configHome})
 	if _, err := config.ResolveSelection("", "../escape", store); err == nil {

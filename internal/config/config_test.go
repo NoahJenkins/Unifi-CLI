@@ -13,8 +13,6 @@ import (
 )
 
 func TestLoadFromFileAndEnv(t *testing.T) {
-	t.Setenv("UNIFI_HOST", "")
-
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.yaml")
 	content := []byte("host: 10.0.0.1\nport: 443\nsite: default\ninsecure: true\nsafe_mode: true\n")
@@ -141,7 +139,6 @@ func TestLoadIgnoresAPIKeyEnvironment(t *testing.T) {
 	if err := os.WriteFile(path, []byte("host: 10.0.0.1\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("UNIFI_API_KEY", "")
 	want, err := config.Load(path)
 	if err != nil {
 		t.Fatalf("Load without API-key environment: %v", err)
@@ -325,15 +322,7 @@ func TestLoadRejectsConflictingTLSSettings(t *testing.T) {
 	}
 }
 
-func clearConfigEnvironment(t *testing.T) {
-	t.Helper()
-	for _, name := range []string{"UNIFI_HOST", "UNIFI_CA_CERT", "UNIFI_SITE", "UNIFI_PORT", "UNIFI_INSECURE", "UNIFI_SAFE_MODE", "UNIFI_TIMEOUT", "UNIFI_USERNAME", "UNIFI_PASSWORD"} {
-		t.Setenv(name, "")
-	}
-}
-
 func TestLoadMissingFileUsesSafeDefaults(t *testing.T) {
-	clearConfigEnvironment(t)
 	t.Setenv("UNIFI_HOST", "controller.example")
 
 	cfg, err := config.Load(filepath.Join(t.TempDir(), "missing.yaml"))
@@ -347,7 +336,6 @@ func TestLoadMissingFileUsesSafeDefaults(t *testing.T) {
 }
 
 func TestLoadRequiresHost(t *testing.T) {
-	clearConfigEnvironment(t)
 	_, err := config.Load(filepath.Join(t.TempDir(), "missing.yaml"))
 	if err == nil || !strings.Contains(err.Error(), "host is required") {
 		t.Fatalf("Load error = %v, want host-required failure", err)
@@ -355,7 +343,6 @@ func TestLoadRequiresHost(t *testing.T) {
 }
 
 func TestLoadAppliesEnvironmentOverrides(t *testing.T) {
-	clearConfigEnvironment(t)
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	contents := "host: controller.example\nport: 443\nsafe_mode: true\ntimeout: 30s\nca_cert: /tmp/file-ca.pem\n"
 	if err := os.WriteFile(path, []byte(contents), 0o600); err != nil {
@@ -386,7 +373,6 @@ func TestLoadRejectsInvalidNumericEnvironmentOverrides(t *testing.T) {
 		{env: "UNIFI_TIMEOUT", value: "thirty"},
 	} {
 		t.Run(tt.env, func(t *testing.T) {
-			clearConfigEnvironment(t)
 			t.Setenv(tt.env, tt.value)
 			_, err := config.Load(path)
 			if err == nil || !strings.Contains(err.Error(), tt.env) {
@@ -408,7 +394,6 @@ func TestLoadRejectsMalformedYAML(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			clearConfigEnvironment(t)
 			path := filepath.Join(t.TempDir(), "config.yaml")
 			if err := os.WriteFile(path, []byte(tt.contents), 0o600); err != nil {
 				t.Fatal(err)
@@ -425,7 +410,6 @@ func TestLoadReportsUnreadableConfigPath(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Windows reports a file path component as not found")
 	}
-	clearConfigEnvironment(t)
 	t.Setenv("UNIFI_HOST", "controller.example")
 	parent := filepath.Join(t.TempDir(), "not-a-directory")
 	if err := os.WriteFile(parent, []byte("host: controller.example\n"), 0o600); err != nil {

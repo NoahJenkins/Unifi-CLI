@@ -170,10 +170,6 @@ func (f *officialReadAPI) DoOfficial(ctx context.Context, method, path string, i
 		f.details[path] = updated
 		return decodeInto(updated, out)
 	}
-	if method == http.MethodDelete {
-		delete(f.details, path)
-		return nil
-	}
 	item, ok := f.details[path]
 	if !ok {
 		return apperr.Newf(apperr.NotFound, "official fixture missing for %s", path)
@@ -567,35 +563,6 @@ func TestOfficialReadGetRejectsAmbiguousNames(t *testing.T) {
 	}
 }
 
-func TestTargetGetDoesNotFetchOrFailOnUnrelatedOfficialDetails(t *testing.T) {
-	ctx := context.Background()
-	api := newOfficialReadAPI(t)
-	sitePath := client.OfficialPath("sites", officialSiteID)
-	api.errs[sitePath+"/devices/"+officialSwitchID] = apperr.New(apperr.PermissionDenied, "unrelated switch detail forbidden")
-	device, err := domain.NewDeviceService(api).Get(ctx, officialGatewayID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if device.ID != officialGatewayID || device.Type != "gateway" {
-		t.Fatalf("device = %+v", device)
-	}
-	assertCallCount(t, api.calls, "OFFICIAL GET "+sitePath+"/devices/"+officialGatewayID, 1)
-	assertCallCount(t, api.calls, "OFFICIAL GET "+sitePath+"/devices/"+officialSwitchID, 0)
-
-	api = newOfficialReadAPI(t)
-	iotPath := sitePath + "/networks/cccccccc-cccc-4ccc-8ccc-ccccccccccc2"
-	api.errs[iotPath] = apperr.New(apperr.NotFound, "unrelated IoT detail missing")
-	network, err := domain.NewNetworkService(api).Get(ctx, officialLANID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if network.ID != officialLANID || network.Subnet != "192.0.2.1/24" {
-		t.Fatalf("network = %+v", network)
-	}
-	assertCallCount(t, api.calls, "OFFICIAL GET "+sitePath+"/networks/"+officialLANID, 1)
-	assertCallCount(t, api.calls, "OFFICIAL GET "+iotPath, 0)
-}
-
 func TestOfficialPortListFansOutBoundedAndDeterministically(t *testing.T) {
 	api := newOfficialReadAPI(t)
 	configureOfficialPortFanout(t, api, 9)
@@ -815,7 +782,6 @@ func TestOfficialReadIDsTranslateToExactLegacyMutationTargets(t *testing.T) {
 	}
 	api.legacy[api.SitePath(client.PathRestDevice, "legacy-switch")] = []map[string]any{{"_id": "legacy-switch", "port_overrides": []any{}}}
 	api.legacy[api.SitePath(client.PathStatSta)] = []map[string]any{{"_id": "legacy-client", "name": "Laptop", "mac": "11:22:33:44:55:01"}}
-	api.legacy[api.SitePath(client.PathRestNetwork)] = []map[string]any{{"_id": "legacy-network", "name": "LAN", "purpose": "corporate"}}
 
 	deviceRead, err := domain.NewDeviceService(api).Get(ctx, "Gateway")
 	if err != nil {

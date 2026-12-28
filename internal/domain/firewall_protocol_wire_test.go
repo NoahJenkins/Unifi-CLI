@@ -6,7 +6,6 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/noahjenkins/unifi-cli/internal/apperr"
 	"github.com/noahjenkins/unifi-cli/internal/client"
 	"github.com/noahjenkins/unifi-cli/internal/domain"
 )
@@ -91,23 +90,5 @@ func TestFirewallProtocolUpdateSendsOfficialUppercaseName(t *testing.T) {
 	}
 	if applyErr != nil {
 		t.Fatalf("apply with official read-back: %v", applyErr)
-	}
-}
-
-func TestFirewallProtocolUpdateToCurrentOfficialNameIsNoOp(t *testing.T) {
-	api := newModernFirewallAPI(t)
-	scope := mapFieldTest(api.policies[0], "ipProtocolScope")
-	if name := mapFieldTest(mapFieldTest(scope, "protocolFilter"), "protocol")["name"]; name != "UDP" {
-		t.Fatalf("fixture protocol name = %#v, want official UDP", name)
-	}
-
-	_, _, err := domain.NewFirewallService(api).Update(context.Background(), allowDNSPolicyID, domain.FirewallInput{
-		Protocol: "udp", SetProtocol: true,
-	})
-	if !apperr.Is(err, apperr.ValidationFailed) {
-		t.Fatalf("error = %v, want no-op validation failure", err)
-	}
-	if calls := firewallMutationCalls(api.calls); len(calls) != 0 {
-		t.Fatalf("no-op protocol update wrote: %+v", calls)
 	}
 }

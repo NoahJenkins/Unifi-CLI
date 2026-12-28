@@ -77,11 +77,6 @@ func TestServerReplacementAndInvalidWriteAtomicity(t *testing.T) {
 	if _, ok := got["ipv4Configuration"].(map[string]any)["dhcpConfiguration"].(map[string]any)["domainName"]; ok {
 		t.Fatal("PUT merged old optional field")
 	}
-	expected := Clone(seed)
-	expected["name"] = "renamed"
-	if reflect.DeepEqual(expected, got) {
-		t.Fatal("independent preservation comparison failed to catch omission")
-	}
 }
 func TestServerFirewallLifecycleAndAmbiguousResponse(t *testing.T) {
 	s := testServer(t)

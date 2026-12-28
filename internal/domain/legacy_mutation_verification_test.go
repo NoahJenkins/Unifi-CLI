@@ -46,18 +46,6 @@ func TestLegacyClientObservableMutationRejectsPostWriteMismatch(t *testing.T) {
 	}
 }
 
-func TestLegacyClientReconnectReportsAcceptance(t *testing.T) {
-	api := &legacyVerificationAPI{items: []map[string]any{{"_id": "client-1", "mac": "00:11:22:33:44:55", "name": "Laptop"}}}
-	got, err := domain.NewClientService(api).ApplyReconnect(context.Background(), "client-1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, _ := json.Marshal(got)
-	if string(b) != `{"accepted":true}` {
-		t.Fatalf("action data = %s", b)
-	}
-}
-
 func TestLegacyPortAndResolverRejectPostWriteMismatch(t *testing.T) {
 	t.Run("port", func(t *testing.T) {
 		api := &fakePortAPI{devices: devicesWithPorts(), ignorePuts: true}

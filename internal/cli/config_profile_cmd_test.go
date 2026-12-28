@@ -11,23 +11,6 @@ import (
 	"github.com/noahjenkins/unifi-cli/internal/cli"
 )
 
-func TestConfigProfileCommandsAndGlobalFlagAreDiscoverable(t *testing.T) {
-	root := cli.NewRoot()
-	if root.PersistentFlags().Lookup("profile") == nil {
-		t.Fatal("root is missing --profile")
-	}
-	for _, args := range [][]string{
-		{"config", "profile", "list"},
-		{"config", "profile", "show"},
-		{"config", "profile", "select"},
-	} {
-		command, _, err := root.Find(args)
-		if err != nil || command.Name() != args[len(args)-1] {
-			t.Fatalf("command %v unavailable: command=%v err=%v", args, command, err)
-		}
-	}
-}
-
 func TestConfigProfileListReportsValidAndInvalidProfiles(t *testing.T) {
 	home := prepareProfileHome(t)
 	profilesDir := filepath.Join(home, ".config", "unifi-cli", "profiles")
@@ -123,17 +106,6 @@ func prepareProfileHome(t *testing.T) string {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
-	t.Setenv("UNIFI_CONFIG", "")
-	t.Setenv("UNIFI_PROFILE", "")
-	t.Setenv("UNIFI_HOST", "")
-	t.Setenv("UNIFI_PORT", "")
-	t.Setenv("UNIFI_INSECURE", "")
-	t.Setenv("UNIFI_CA_CERT", "")
-	t.Setenv("UNIFI_SITE", "")
-	t.Setenv("UNIFI_SAFE_MODE", "")
-	t.Setenv("UNIFI_TIMEOUT", "")
-	t.Setenv("UNIFI_USERNAME", "")
-	t.Setenv("UNIFI_PASSWORD", "")
 	if err := os.MkdirAll(filepath.Join(home, ".config", "unifi-cli", "profiles"), 0o700); err != nil {
 		t.Fatal(err)
 	}

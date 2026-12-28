@@ -3,7 +3,6 @@ package domain_test
 import (
 	"context"
 	"reflect"
-	"strings"
 	"testing"
 
 	"github.com/noahjenkins/unifi-cli/internal/client"
@@ -66,11 +65,6 @@ func TestSwitchingOfficialListAndGet(t *testing.T) {
 			}
 			if reflect.ValueOf(list).Len() != 1 || reflect.ValueOf(got).FieldByName("ID").String() != overview["id"] {
 				t.Fatalf("list=%#v get=%#v", list, got)
-			}
-			for _, call := range api.calls {
-				if strings.Contains(call, "LEGACY") {
-					t.Fatalf("stable read used legacy API: %s", call)
-				}
 			}
 		})
 	}

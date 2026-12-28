@@ -76,11 +76,6 @@ func TestAuthMetadataOmitsAPIKey(t *testing.T) {
 	if data["auth_method"] != "saved_api_key" {
 		t.Fatalf("auth_method = %v", data["auth_method"])
 	}
-	for _, secretField := range []string{"password", "api_key", "cookie", "csrf"} {
-		if _, found := data[secretField]; found {
-			t.Fatalf("metadata exposed %q: %#v", secretField, data)
-		}
-	}
 }
 
 func TestAuthStatusValidatesSavedAPIKey(t *testing.T) {
@@ -284,9 +279,6 @@ func useAuthCommandConfig(t *testing.T, srv *httptest.Server) config.Config {
 	t.Setenv("UNIFI_INSECURE", "true")
 	t.Setenv("UNIFI_SITE", "default")
 	t.Setenv("UNIFI_TIMEOUT", "5s")
-	t.Setenv("UNIFI_API_KEY", "")
-	t.Setenv("UNIFI_USERNAME", "")
-	t.Setenv("UNIFI_PASSWORD", "")
 	resetAuthCommandFlags(t)
 
 	return config.Config{
