@@ -1,5 +1,4 @@
-// Package authstore persists controller-scoped UniFi API keys without
-// retaining the legacy cookie-session data they replace.
+// Package authstore persists controller-scoped UniFi API keys.
 package authstore
 
 import (
@@ -126,8 +125,8 @@ func NewStore(options Options) *KeyringStore {
 	}
 }
 
-// Load reads only a valid API-key record from the new storage location.
-// A legacy or malformed record is not an API key and returns found == false.
+// Load reads only a valid API-key record. Any other record is not an API key
+// and returns found == false.
 func (s *KeyringStore) Load(controller string) (string, bool, error) {
 	normalized, err := NormalizeController(controller)
 	if err != nil {
@@ -140,9 +139,8 @@ func (s *KeyringStore) Load(controller string) (string, bool, error) {
 		if decodeErr != nil || found {
 			return apiKey, found, decodeErr
 		}
-		// A legacy session can still occupy the shared keyring account after a
-		// prior fallback-only save. It is never usable as a key, but a valid
-		// current fallback remains usable until a native save replaces it.
+		// An unusable keyring record must not hide a valid fallback, which
+		// remains usable until a native save replaces it.
 		return s.readFallback(normalized)
 	case errors.Is(err, ErrNotFound), errors.Is(err, ErrKeyringUnavailable):
 		apiKey, found, fallbackErr := s.readFallback(normalized)
@@ -175,27 +173,18 @@ func (s *KeyringStore) Save(controller, apiKey string, allowFileFallback bool) e
 		return errors.New("serialize API key record failed")
 	}
 	if err := s.keyring.Set(serviceName, controllerAccount(normalized), string(encoded)); err == nil {
-		if cleanupErr := s.removeFallbacks(normalized); cleanupErr != nil {
-			return cleanupErr
-		}
-		return nil
+		return s.removeFallback(normalized)
 	} else if !errors.Is(err, ErrKeyringUnavailable) {
 		return errors.New("save API key in keyring failed")
 	}
 	if !allowFileFallback {
 		return fmt.Errorf("save API key: %w", ErrKeyringUnavailable)
 	}
-	if err := s.writeFallback(record); err != nil {
-		return err
-	}
-	if err := os.Remove(s.legacyFallbackPath(normalized)); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("remove legacy fallback API key: %w", err)
-	}
-	return nil
+	return s.writeFallback(record)
 }
 
-// Delete removes the keyring account, new fallback, and legacy fallback;
-// missing entries are successful.
+// Delete removes the keyring account and the file fallback; missing entries
+// are successful.
 func (s *KeyringStore) Delete(controller string) error {
 	normalized, err := NormalizeController(controller)
 	if err != nil {
@@ -205,8 +194,7 @@ func (s *KeyringStore) Delete(controller string) error {
 	if errors.Is(keyringErr, ErrNotFound) {
 		keyringErr = nil
 	}
-	_, cleanupErr := s.removeFallbacksWithStatus(normalized)
-	if cleanupErr != nil {
+	if cleanupErr := s.removeFallback(normalized); cleanupErr != nil {
 		return cleanupErr
 	}
 	if errors.Is(keyringErr, ErrKeyringUnavailable) {
@@ -277,27 +265,11 @@ func (s *KeyringStore) writeFallback(record apiKeyRecord) error {
 	return nil
 }
 
-func (s *KeyringStore) removeFallbacks(controller string) error {
-	_, err := s.removeFallbacksWithStatus(controller)
-	return err
-}
-
-func (s *KeyringStore) removeFallbacksWithStatus(controller string) (bool, error) {
-	removed := false
-	var firstErr error
-	for _, path := range []string{s.fallbackPath(controller), s.legacyFallbackPath(controller)} {
-		err := os.Remove(path)
-		if err == nil {
-			removed = true
-			continue
-		}
-		if !errors.Is(err, os.ErrNotExist) {
-			if firstErr == nil {
-				firstErr = fmt.Errorf("remove fallback API key: %w", err)
-			}
-		}
+func (s *KeyringStore) removeFallback(controller string) error {
+	if err := os.Remove(s.fallbackPath(controller)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("remove fallback API key: %w", err)
 	}
-	return removed, firstErr
+	return nil
 }
 
 func (s *KeyringStore) fallbackPath(controller string) string {
@@ -308,26 +280,10 @@ func (s *KeyringStore) fallbackPath(controller string) string {
 	return filepath.Join(s.fallbackDir(), controllerAccount(normalized)+".json")
 }
 
-func (s *KeyringStore) legacyFallbackPath(controller string) string {
-	normalized, err := NormalizeController(controller)
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(s.legacyFallbackDir(), controllerAccount(normalized)+".json")
-}
-
 func (s *KeyringStore) fallbackDir() string {
-	return s.stateDir("keys")
-}
-
-func (s *KeyringStore) legacyFallbackDir() string {
-	return s.stateDir("sessions")
-}
-
-func (s *KeyringStore) stateDir(kind string) string {
 	switch s.goos {
 	case "darwin":
-		return filepath.Join(s.homeDir, "Library", "Application Support", serviceName, kind)
+		return filepath.Join(s.homeDir, "Library", "Application Support", serviceName, "keys")
 	case "windows":
 		base := s.stateHome
 		if base == "" {
@@ -336,7 +292,7 @@ func (s *KeyringStore) stateDir(kind string) string {
 		if base == "" {
 			base = filepath.Join(s.homeDir, "AppData", "Local")
 		}
-		return filepath.Join(base, serviceName, kind)
+		return filepath.Join(base, serviceName, "keys")
 	default:
 		base := s.stateHome
 		if base == "" {
@@ -345,7 +301,7 @@ func (s *KeyringStore) stateDir(kind string) string {
 		if base == "" {
 			base = filepath.Join(s.homeDir, ".local", "state")
 		}
-		return filepath.Join(base, serviceName, kind)
+		return filepath.Join(base, serviceName, "keys")
 	}
 }
 

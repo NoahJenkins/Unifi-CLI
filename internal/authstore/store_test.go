@@ -90,15 +90,12 @@ func TestKeysAreScopedToNormalizedController(t *testing.T) {
 	}
 }
 
-func TestSavePrefersKeyringAndCleansLegacyFallback(t *testing.T) {
+func TestSavePrefersKeyringAndRemovesFallback(t *testing.T) {
 	keyring := newMemoryKeyring()
 	store := NewStore(Options{Keyring: keyring, StateHome: t.TempDir(), GOOS: "linux"})
 	controller := "https://controller.example:443"
-	if err := os.MkdirAll(filepath.Dir(store.legacyFallbackPath(controller)), 0o700); err != nil {
-		t.Fatalf("MkdirAll legacy fallback: %v", err)
-	}
-	if err := os.WriteFile(store.legacyFallbackPath(controller), []byte(`{"controller":"https://controller.example:443","csrf":"legacy"}`), 0o600); err != nil {
-		t.Fatalf("WriteFile legacy fallback: %v", err)
+	if err := store.writeFallback(apiKeyRecord{Controller: controller, APIKey: "old-fallback-key"}); err != nil {
+		t.Fatalf("write fallback: %v", err)
 	}
 
 	if err := store.Save(controller, "api-key-secret", true); err != nil {
@@ -108,10 +105,7 @@ func TestSavePrefersKeyringAndCleansLegacyFallback(t *testing.T) {
 		t.Fatalf("keyring Set calls = %d, want 1", keyring.setCalls)
 	}
 	if _, err := os.Stat(store.fallbackPath(controller)); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("current fallback exists or stat failed: %v", err)
-	}
-	if _, err := os.Stat(store.legacyFallbackPath(controller)); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("legacy fallback exists or stat failed: %v", err)
+		t.Fatalf("fallback exists or stat failed: %v", err)
 	}
 }
 
@@ -153,31 +147,6 @@ func TestLoadRejectsOversizedFallbackRecord(t *testing.T) {
 	_, _, err = store.Load(controller)
 	if err == nil || !strings.Contains(err.Error(), "exceeds") {
 		t.Fatalf("Load error = %v, want bounded-record failure", err)
-	}
-}
-
-func TestFallbackSaveRemovesLegacySessionFallback(t *testing.T) {
-	keyring := newMemoryKeyring()
-	keyring.setErr = ErrKeyringUnavailable
-	store := NewStore(Options{Keyring: keyring, StateHome: t.TempDir(), GOOS: "linux"})
-	controller := "https://controller.example:443"
-	legacyPath := store.legacyFallbackPath(controller)
-	if err := os.MkdirAll(filepath.Dir(legacyPath), 0o700); err != nil {
-		t.Fatalf("MkdirAll legacy fallback: %v", err)
-	}
-	if err := os.WriteFile(legacyPath, []byte(`{"controller":"https://controller.example:443","csrf":"legacy"}`), 0o600); err != nil {
-		t.Fatalf("WriteFile legacy fallback: %v", err)
-	}
-
-	if err := store.Save(controller, "api-key-secret", true); err != nil {
-		t.Fatalf("Save fallback: %v", err)
-	}
-	key, found, err := store.Load(controller)
-	if err != nil || !found || key != "api-key-secret" {
-		t.Fatalf("Load current fallback = key %q, found %t, err %v", key, found, err)
-	}
-	if _, err := os.Stat(legacyPath); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("legacy fallback exists or stat failed: %v", err)
 	}
 }
 
@@ -256,22 +225,15 @@ func TestFallbackProtectionFailureLeavesNoAPIKeyFile(t *testing.T) {
 	}
 }
 
-func TestLoadRejectsLegacyOrMalformedSessionRecords(t *testing.T) {
+func TestLoadRejectsRecordsWithoutAnAPIKey(t *testing.T) {
 	keyring := newMemoryKeyring()
 	store := NewStore(Options{Keyring: keyring, StateHome: t.TempDir(), GOOS: "linux"})
 	controller := "https://controller.example:443"
-	legacy := `{"controller":"https://controller.example:443","cookies":[{"name":"TOKEN","value":"session-secret"}],"csrf":"csrf-secret"}`
-	keyring.entries[serviceName+":"+controllerAccount(controller)] = legacy
-	if err := os.MkdirAll(filepath.Dir(store.legacyFallbackPath(controller)), 0o700); err != nil {
-		t.Fatalf("MkdirAll legacy fallback: %v", err)
-	}
-	if err := os.WriteFile(store.legacyFallbackPath(controller), []byte(legacy), 0o600); err != nil {
-		t.Fatalf("WriteFile legacy fallback: %v", err)
-	}
+	keyring.entries[serviceName+":"+controllerAccount(controller)] = `{"controller":"https://controller.example:443","csrf":"csrf-secret"}`
 
 	key, found, err := store.Load(controller)
 	if err != nil || found || key != "" {
-		t.Fatalf("legacy record was usable: key=%q found=%t err=%v", key, found, err)
+		t.Fatalf("record without an API key was usable: key=%q found=%t err=%v", key, found, err)
 	}
 	keyring.entries[serviceName+":"+controllerAccount(controller)] = "not-json"
 	key, found, err = store.Load(controller)
@@ -280,22 +242,22 @@ func TestLoadRejectsLegacyOrMalformedSessionRecords(t *testing.T) {
 	}
 }
 
-func TestLoadUsesCurrentFallbackWhenKeyringContainsLegacySession(t *testing.T) {
+func TestLoadUsesFallbackWhenKeyringRecordHasNoAPIKey(t *testing.T) {
 	keyring := newMemoryKeyring()
 	store := NewStore(Options{Keyring: keyring, StateHome: t.TempDir(), GOOS: "linux"})
 	controller := "https://controller.example:443"
-	keyring.entries[serviceName+":"+controllerAccount(controller)] = `{"controller":"https://controller.example:443","cookies":[{"name":"TOKEN"}],"csrf":"legacy"}`
+	keyring.entries[serviceName+":"+controllerAccount(controller)] = `{"controller":"https://controller.example:443"}`
 	if err := store.writeFallback(apiKeyRecord{Controller: controller, APIKey: "fallback-api-key"}); err != nil {
-		t.Fatalf("write current fallback: %v", err)
+		t.Fatalf("write fallback: %v", err)
 	}
 
 	key, found, err := store.Load(controller)
 	if err != nil || !found || key != "fallback-api-key" {
-		t.Fatalf("Load current fallback = key %q, found %t, err %v", key, found, err)
+		t.Fatalf("Load fallback = key %q, found %t, err %v", key, found, err)
 	}
 }
 
-func TestDeleteRemovesKeyringCurrentAndLegacyFallbacks(t *testing.T) {
+func TestDeleteRemovesKeyringAndFallback(t *testing.T) {
 	keyring := newMemoryKeyring()
 	store := NewStore(Options{Keyring: keyring, StateHome: t.TempDir(), GOOS: "linux"})
 	controller := "https://controller.example:443"
@@ -303,13 +265,7 @@ func TestDeleteRemovesKeyringCurrentAndLegacyFallbacks(t *testing.T) {
 		t.Fatalf("Save: %v", err)
 	}
 	if err := store.writeFallback(apiKeyRecord{Controller: controller, APIKey: "fallback-key"}); err != nil {
-		t.Fatalf("write current fallback: %v", err)
-	}
-	if err := os.MkdirAll(filepath.Dir(store.legacyFallbackPath(controller)), 0o700); err != nil {
-		t.Fatalf("MkdirAll legacy fallback: %v", err)
-	}
-	if err := os.WriteFile(store.legacyFallbackPath(controller), []byte(`{"controller":"https://controller.example:443"}`), 0o600); err != nil {
-		t.Fatalf("WriteFile legacy fallback: %v", err)
+		t.Fatalf("write fallback: %v", err)
 	}
 
 	if err := store.Delete(controller); err != nil {
@@ -318,10 +274,8 @@ func TestDeleteRemovesKeyringCurrentAndLegacyFallbacks(t *testing.T) {
 	if _, found, err := store.Load(controller); err != nil || found {
 		t.Fatalf("Load after Delete = found %t, err %v", found, err)
 	}
-	for _, path := range []string{store.fallbackPath(controller), store.legacyFallbackPath(controller)} {
-		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
-			t.Fatalf("fallback still exists or stat failed at %s: %v", path, err)
-		}
+	if _, err := os.Stat(store.fallbackPath(controller)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("fallback still exists or stat failed: %v", err)
 	}
 	if err := store.Delete(controller); err != nil {
 		t.Fatalf("Delete missing data: %v", err)
@@ -335,7 +289,7 @@ func TestDeleteReportsUnavailableAfterFallbackCleanupWhenNativeKeyMayRemain(t *t
 	account := serviceName + ":" + controllerAccount(controller)
 	keyring.entries[account] = `{"controller":"https://controller.example:443","api_key":"retained-native-key"}`
 	if err := store.writeFallback(apiKeyRecord{Controller: controller, APIKey: "fallback-key"}); err != nil {
-		t.Fatalf("write current fallback: %v", err)
+		t.Fatalf("write fallback: %v", err)
 	}
 	keyring.deleteErr = ErrKeyringUnavailable
 
@@ -351,27 +305,18 @@ func TestDeleteReportsUnavailableAfterFallbackCleanupWhenNativeKeyMayRemain(t *t
 	}
 }
 
-func TestDeleteAttemptsLegacyCleanupWhenCurrentFallbackRemovalFails(t *testing.T) {
+func TestDeleteReportsFallbackCleanupFailure(t *testing.T) {
 	store := NewStore(Options{Keyring: newMemoryKeyring(), StateHome: t.TempDir(), GOOS: "linux"})
 	controller := "https://controller.example:443"
 	if err := os.MkdirAll(store.fallbackPath(controller), 0o700); err != nil {
-		t.Fatalf("MkdirAll current fallback blocker: %v", err)
+		t.Fatalf("MkdirAll fallback blocker: %v", err)
 	}
 	if err := os.WriteFile(filepath.Join(store.fallbackPath(controller), "blocks-removal"), []byte("not key material"), 0o600); err != nil {
-		t.Fatalf("WriteFile current fallback blocker: %v", err)
-	}
-	if err := os.MkdirAll(filepath.Dir(store.legacyFallbackPath(controller)), 0o700); err != nil {
-		t.Fatalf("MkdirAll legacy fallback: %v", err)
-	}
-	if err := os.WriteFile(store.legacyFallbackPath(controller), []byte(`{"controller":"https://controller.example:443"}`), 0o600); err != nil {
-		t.Fatalf("WriteFile legacy fallback: %v", err)
+		t.Fatalf("WriteFile fallback blocker: %v", err)
 	}
 
 	if err := store.Delete(controller); err == nil {
-		t.Fatal("Delete succeeded despite current fallback cleanup failure")
-	}
-	if _, err := os.Stat(store.legacyFallbackPath(controller)); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("legacy fallback was not removed after current cleanup failure: %v", err)
+		t.Fatal("Delete succeeded despite fallback cleanup failure")
 	}
 }
 
@@ -450,10 +395,6 @@ func TestStateDirFollowsPlatformConventions(t *testing.T) {
 			if got := store.fallbackDir(); got != tt.want {
 				t.Fatalf("fallbackDir() = %q, want %q", got, tt.want)
 			}
-			wantLegacy := filepath.Join(filepath.Dir(tt.want), "sessions")
-			if got := store.legacyFallbackDir(); got != wantLegacy {
-				t.Fatalf("legacyFallbackDir() = %q, want %q", got, wantLegacy)
-			}
 		})
 	}
 }
@@ -517,8 +458,8 @@ func TestStoreRejectsInvalidControllerBeforeKeyringAccess(t *testing.T) {
 	if keyring.getCalls+keyring.setCalls+keyring.deleteCalls != 0 {
 		t.Fatalf("keyring was called for an invalid controller: get=%d set=%d delete=%d", keyring.getCalls, keyring.setCalls, keyring.deleteCalls)
 	}
-	if store.fallbackPath(controller) != "" || store.legacyFallbackPath(controller) != "" {
-		t.Fatal("fallback paths were derived for an invalid controller")
+	if store.fallbackPath(controller) != "" {
+		t.Fatal("a fallback path was derived for an invalid controller")
 	}
 }
 
@@ -548,7 +489,7 @@ func TestUnexpectedKeyringErrorsFailClosedWithoutDetail(t *testing.T) {
 	t.Run("load ignores fallback", func(t *testing.T) {
 		store := NewStore(Options{Keyring: &memoryKeyring{getErr: backendErr}, StateHome: t.TempDir(), GOOS: "linux"})
 		if err := store.writeFallback(apiKeyRecord{Controller: controller, APIKey: "fallback-api-key"}); err != nil {
-			t.Fatalf("write current fallback: %v", err)
+			t.Fatalf("write fallback: %v", err)
 		}
 		key, found, err := store.Load(controller)
 		if err == nil || found || key != "" {
@@ -577,7 +518,7 @@ func TestUnexpectedKeyringErrorsFailClosedWithoutDetail(t *testing.T) {
 		keyring.deleteErr = backendErr
 		store := NewStore(Options{Keyring: keyring, StateHome: t.TempDir(), GOOS: "linux"})
 		if err := store.writeFallback(apiKeyRecord{Controller: controller, APIKey: "fallback-api-key"}); err != nil {
-			t.Fatalf("write current fallback: %v", err)
+			t.Fatalf("write fallback: %v", err)
 		}
 		err := store.Delete(controller)
 		if err == nil || errors.Is(err, ErrKeyringUnavailable) || strings.Contains(err.Error(), "api-key-secret") {
@@ -612,7 +553,7 @@ func TestLoadFallbackProtectionFailuresReturnErrors(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			store := NewStore(Options{Keyring: &memoryKeyring{getErr: ErrKeyringUnavailable}, StateHome: t.TempDir(), GOOS: "linux"})
 			if err := store.writeFallback(apiKeyRecord{Controller: controller, APIKey: "fallback-api-key"}); err != nil {
-				t.Fatalf("write current fallback: %v", err)
+				t.Fatalf("write fallback: %v", err)
 			}
 			tt.configure(store)
 			key, found, err := store.Load(controller)
@@ -720,23 +661,6 @@ func TestFallbackSaveFailures(t *testing.T) {
 		}
 		if len(entries) != 1 || entries[0].Name() != filepath.Base(blocker) {
 			t.Fatalf("failed replacement left temporary files: %#v", entries)
-		}
-	})
-
-	t.Run("legacy cleanup", func(t *testing.T) {
-		keyring := newMemoryKeyring()
-		keyring.setErr = ErrKeyringUnavailable
-		store := NewStore(Options{Keyring: keyring, StateHome: t.TempDir(), GOOS: "linux"})
-		blocker := store.legacyFallbackPath(controller)
-		if err := os.MkdirAll(blocker, 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(blocker, "blocks-removal"), []byte("not key material"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		err := store.Save(controller, "api-key-secret", true)
-		if err == nil || !strings.Contains(err.Error(), "remove legacy fallback API key") {
-			t.Fatalf("Save error = %v, want legacy cleanup failure", err)
 		}
 	})
 }
