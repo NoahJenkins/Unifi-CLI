@@ -625,8 +625,7 @@ unifi version --json
 ## Development and verification
 
 ```bash
-./scripts/smoke.sh
-go test -race ./... -timeout 30m
+UNIFI_RACE=1 ./scripts/smoke.sh
 ./scripts/check-coverage.sh
 UNIFI_RELEASE_HOST=1 ./scripts/check-performance.sh
 go run golang.org/x/vuln/cmd/govulncheck@v1.6.0 ./...

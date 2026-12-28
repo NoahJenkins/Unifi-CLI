@@ -98,8 +98,7 @@ For behavior changes:
 Run these gates before reporting a repository change complete:
 
 ```bash
-./scripts/smoke.sh
-go test -race ./...
+UNIFI_RACE=1 ./scripts/smoke.sh
 ./scripts/check-coverage.sh
 go run golang.org/x/vuln/cmd/govulncheck@v1.6.0 ./...
 ```
