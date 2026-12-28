@@ -92,9 +92,6 @@ func NewWithStore(cfg config.Config, store authstore.Store) (*Client, error) {
 	if apiKey != "" {
 		return newClient(cfg, apiKey, "environment_api_key", store)
 	}
-	if store == nil {
-		return newClient(cfg, "", "", nil)
-	}
 	apiKey, found, err := store.Load(cfg.BaseURL())
 	if err != nil {
 		return nil, apperr.WithCause(
@@ -395,9 +392,6 @@ func legacyMetaRejected(body []byte) bool {
 // legacyMetaError returns a validation error when a successful legacy response
 // carries meta.rc "error", and nil otherwise.
 func legacyMetaError(code int, body []byte) error {
-	if code < 200 || code >= 300 {
-		return nil
-	}
 	if !legacyMetaRejected(body) {
 		return nil
 	}

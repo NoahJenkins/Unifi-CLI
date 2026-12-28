@@ -32,19 +32,6 @@ func validateCIDR(field, value string) error {
 	return nil
 }
 
-func validateIPOrCIDR(field, value string) error {
-	if value == "" || strings.EqualFold(value, "any") {
-		return nil
-	}
-	if _, err := netip.ParseAddr(value); err == nil {
-		return nil
-	}
-	if _, err := netip.ParsePrefix(value); err == nil {
-		return nil
-	}
-	return apperr.Newf(apperr.ValidationFailed, "%s must be an IP address, CIDR, or any", field)
-}
-
 func validateEnum(field, value string, allowed ...string) error {
 	if value == "" {
 		return nil

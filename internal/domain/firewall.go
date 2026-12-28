@@ -1164,11 +1164,6 @@ func (s *FirewallService) resolveReorder(ctx context.Context, in FirewallReorder
 	if len(seen) != len(allowed) {
 		return resolvedFirewallReorder{}, apperr.New(apperr.ValidationFailed, "firewall reorder must include every user-defined policy in the zone pair exactly once")
 	}
-	for id := range allowed {
-		if _, ok := seen[id]; !ok {
-			return resolvedFirewallReorder{}, apperr.New(apperr.ValidationFailed, "firewall reorder must include every user-defined policy in the zone pair exactly once")
-		}
-	}
 	desired := FirewallOrdering{BeforeSystemDefined: before, AfterSystemDefined: after}
 	if reflect.DeepEqual(current, desired) {
 		return resolvedFirewallReorder{}, apperr.New(apperr.ValidationFailed, "firewall reorder would not change controller state")
@@ -1430,11 +1425,6 @@ func exactFirewallPortNumber(value any) (int, bool) {
 		return int(typed), true
 	case int:
 		return typed, typed >= 1 && typed <= 65535
-	case int64:
-		return int(typed), typed >= 1 && typed <= 65535
-	case jsonNumber:
-		integer, err := typed.Int64()
-		return int(integer), err == nil && integer >= 1 && integer <= 65535
 	default:
 		return 0, false
 	}

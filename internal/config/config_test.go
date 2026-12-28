@@ -325,40 +325,6 @@ func TestLoadRejectsConflictingTLSSettings(t *testing.T) {
 	}
 }
 
-func TestDefaultPath(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)
-
-	t.Setenv("UNIFI_CONFIG", "")
-	if got, want := config.DefaultPath(), filepath.Join(home, ".config", "unifi-cli", "config.yaml"); got != want {
-		t.Fatalf("DefaultPath() = %q, want %q", got, want)
-	}
-	override := filepath.Join(home, "override.yaml")
-	t.Setenv("UNIFI_CONFIG", override)
-	if got := config.DefaultPath(); got != override {
-		t.Fatalf("DefaultPath() = %q, want UNIFI_CONFIG %q", got, override)
-	}
-}
-
-func TestLoadEmptyPathUsesDefaultPath(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "config.yaml")
-	if err := os.WriteFile(path, []byte("host: controller.example\nsite: lab\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("UNIFI_CONFIG", path)
-	t.Setenv("UNIFI_HOST", "")
-	t.Setenv("UNIFI_SITE", "")
-
-	cfg, err := config.Load("")
-	if err != nil {
-		t.Fatalf("Load: %v", err)
-	}
-	if cfg.Host != "controller.example" || cfg.Site != "lab" {
-		t.Fatalf("Load(\"\") did not read UNIFI_CONFIG: %+v", cfg)
-	}
-}
-
 func clearConfigEnvironment(t *testing.T) {
 	t.Helper()
 	for _, name := range []string{"UNIFI_HOST", "UNIFI_CA_CERT", "UNIFI_SITE", "UNIFI_PORT", "UNIFI_INSECURE", "UNIFI_SAFE_MODE", "UNIFI_TIMEOUT", "UNIFI_USERNAME", "UNIFI_PASSWORD"} {

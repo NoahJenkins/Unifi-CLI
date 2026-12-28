@@ -211,7 +211,6 @@ func (s *DNSService) Get(ctx context.Context, id string) (DNSRecord, error) {
 }
 
 func (s *DNSService) Create(ctx context.Context, in DNSInput) (plan.Plan, error) {
-	_ = ctx
 	expected, err := expectedDNSCreateRecord(in)
 	if err != nil {
 		return plan.Plan{}, err
