@@ -242,26 +242,11 @@ func NormalizeWlan(m map[string]any) Wlan {
 }
 
 func (s *WlanService) resolveOfficialDocument(ctx context.Context, query string) (wlanDocument, error) {
-	raw, err := fetchOfficialSite(s.api, ctx, "wifi", "broadcasts")
+	normalized, wire, err := resolveOfficialDocument(ctx, s.api, NormalizeWlan, query, "WLAN", "wifi", "broadcasts")
 	if err != nil {
 		return wlanDocument{}, err
 	}
-	items := make([]Wlan, 0, len(raw))
-	for _, item := range raw {
-		items = append(items, NormalizeWlan(item))
-	}
-	selected, err := resolve.One(items, query)
-	if err != nil {
-		return wlanDocument{}, err
-	}
-	if !looksLikeUUID(selected.ID) {
-		return wlanDocument{}, apperr.New(apperr.Conflict, "official WLAN target has an invalid ID")
-	}
-	wire, err := fetchOfficialSiteDetail(s.api, ctx, selected.ID, "wifi", "broadcasts")
-	if err != nil {
-		return wlanDocument{}, err
-	}
-	return wlanDocument{normalized: NormalizeWlan(wire), wire: deepCloneMap(wire)}, nil
+	return wlanDocument{normalized: normalized, wire: wire}, nil
 }
 
 func wlanWritableDocument(raw map[string]any) map[string]any {

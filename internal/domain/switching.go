@@ -76,7 +76,7 @@ type SwitchingService struct{ api SwitchingAPI }
 func NewSwitchingService(api SwitchingAPI) *SwitchingService { return &SwitchingService{api: api} }
 
 func (s *SwitchingService) ListLAGs(ctx context.Context) ([]LAG, error) {
-	raw, err := s.list(ctx, "switching", "lags")
+	raw, err := fetchOfficialSite(s.api, ctx, "switching", "lags")
 	if err != nil {
 		return nil, err
 	}
@@ -98,28 +98,11 @@ func (s *SwitchingService) GetLAG(ctx context.Context, query string) (LAG, error
 	if err != nil {
 		return LAG{}, err
 	}
-	item, err := resolve.One(items, query)
-	if err != nil {
-		return LAG{}, err
-	}
-	raw, err := fetchOfficialSiteDetail(s.api, ctx, item.ID, "switching", "lags")
-	if err != nil {
-		return LAG{}, err
-	}
-	return normalizeLAG(raw), nil
+	return getOfficialDetail(ctx, s.api, items, normalizeLAG, query, "switching", "lags")
 }
 
 func (s *SwitchingService) ListMCLAGDomains(ctx context.Context) ([]MCLAGDomain, error) {
-	raw, err := s.list(ctx, "switching", "mc-lag-domains")
-	if err != nil {
-		return nil, err
-	}
-	items := make([]MCLAGDomain, 0, len(raw))
-	for _, value := range raw {
-		items = append(items, normalizeMCLAGDomain(value))
-	}
-	sortNamedMCLAG(items)
-	return items, nil
+	return listOfficialByName(ctx, s.api, normalizeMCLAGDomain, "switching", "mc-lag-domains")
 }
 
 func (s *SwitchingService) GetMCLAGDomain(ctx context.Context, query string) (MCLAGDomain, error) {
@@ -127,33 +110,11 @@ func (s *SwitchingService) GetMCLAGDomain(ctx context.Context, query string) (MC
 	if err != nil {
 		return MCLAGDomain{}, err
 	}
-	item, err := resolve.One(items, query)
-	if err != nil {
-		return MCLAGDomain{}, err
-	}
-	raw, err := fetchOfficialSiteDetail(s.api, ctx, item.ID, "switching", "mc-lag-domains")
-	if err != nil {
-		return MCLAGDomain{}, err
-	}
-	return normalizeMCLAGDomain(raw), nil
+	return getOfficialDetail(ctx, s.api, items, normalizeMCLAGDomain, query, "switching", "mc-lag-domains")
 }
 
 func (s *SwitchingService) ListSwitchStacks(ctx context.Context) ([]SwitchStack, error) {
-	raw, err := s.list(ctx, "switching", "switch-stacks")
-	if err != nil {
-		return nil, err
-	}
-	items := make([]SwitchStack, 0, len(raw))
-	for _, value := range raw {
-		items = append(items, normalizeSwitchStack(value))
-	}
-	sort.SliceStable(items, func(i, j int) bool {
-		if items[i].Name != items[j].Name {
-			return items[i].Name < items[j].Name
-		}
-		return items[i].ID < items[j].ID
-	})
-	return items, nil
+	return listOfficialByName(ctx, s.api, normalizeSwitchStack, "switching", "switch-stacks")
 }
 
 func (s *SwitchingService) GetSwitchStack(ctx context.Context, query string) (SwitchStack, error) {
@@ -161,23 +122,7 @@ func (s *SwitchingService) GetSwitchStack(ctx context.Context, query string) (Sw
 	if err != nil {
 		return SwitchStack{}, err
 	}
-	item, err := resolve.One(items, query)
-	if err != nil {
-		return SwitchStack{}, err
-	}
-	raw, err := fetchOfficialSiteDetail(s.api, ctx, item.ID, "switching", "switch-stacks")
-	if err != nil {
-		return SwitchStack{}, err
-	}
-	return normalizeSwitchStack(raw), nil
-}
-
-func (s *SwitchingService) list(ctx context.Context, parts ...string) ([]map[string]any, error) {
-	path, err := s.api.IntegrationSitePath(ctx, parts...)
-	if err != nil {
-		return nil, err
-	}
-	return s.api.FetchOfficialObjects(ctx, path)
+	return getOfficialDetail(ctx, s.api, items, normalizeSwitchStack, query, "switching", "switch-stacks")
 }
 
 type RadiusService struct{ api SwitchingAPI }
@@ -185,26 +130,7 @@ type RadiusService struct{ api SwitchingAPI }
 func NewRadiusService(api SwitchingAPI) *RadiusService { return &RadiusService{api: api} }
 
 func (s *RadiusService) ListProfiles(ctx context.Context) ([]RadiusProfile, error) {
-	path, err := s.api.IntegrationSitePath(ctx, "radius", "profiles")
-	if err != nil {
-		return nil, err
-	}
-	raw, err := s.api.FetchOfficialObjects(ctx, path)
-	if err != nil {
-		return nil, err
-	}
-	items := make([]RadiusProfile, 0, len(raw))
-	for _, value := range raw {
-		metadata, _ := value["metadata"].(map[string]any)
-		items = append(items, RadiusProfile{ID: strField(value, "id"), Name: strField(value, "name"), Origin: strField(metadata, "origin")})
-	}
-	sort.SliceStable(items, func(i, j int) bool {
-		if items[i].Name != items[j].Name {
-			return items[i].Name < items[j].Name
-		}
-		return items[i].ID < items[j].ID
-	})
-	return items, nil
+	return listOfficialByName(ctx, s.api, normalizeRadiusProfile, "radius", "profiles")
 }
 
 func (s *RadiusService) GetProfile(ctx context.Context, query string) (RadiusProfile, error) {
@@ -232,6 +158,11 @@ func normalizeMCLAGDomain(value map[string]any) MCLAGDomain {
 func normalizeSwitchStack(value map[string]any) SwitchStack {
 	metadata, _ := value["metadata"].(map[string]any)
 	return SwitchStack{ID: strField(value, "id"), Name: strField(value, "name"), DeviceIDs: nestedStringFields(value["members"], "deviceId"), LAGIDs: nestedStringFields(value["lags"], "id"), Origin: strField(metadata, "origin")}
+}
+
+func normalizeRadiusProfile(value map[string]any) RadiusProfile {
+	metadata, _ := value["metadata"].(map[string]any)
+	return RadiusProfile{ID: strField(value, "id"), Name: strField(value, "name"), Origin: strField(metadata, "origin")}
 }
 
 func switchingMembers(value any) []SwitchingMember {
@@ -278,13 +209,4 @@ func integerSlice(value any) []int {
 		}
 	}
 	return items
-}
-
-func sortNamedMCLAG(items []MCLAGDomain) {
-	sort.SliceStable(items, func(i, j int) bool {
-		if items[i].Name != items[j].Name {
-			return items[i].Name < items[j].Name
-		}
-		return items[i].ID < items[j].ID
-	})
 }

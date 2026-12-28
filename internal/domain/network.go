@@ -275,26 +275,11 @@ func NormalizeNetwork(m map[string]any) Network {
 }
 
 func (s *NetworkService) resolveOfficialDocument(ctx context.Context, query string) (networkDocument, error) {
-	raw, err := fetchOfficialSite(s.api, ctx, "networks")
+	normalized, wire, err := resolveOfficialDocument(ctx, s.api, NormalizeNetwork, query, "network", "networks")
 	if err != nil {
 		return networkDocument{}, err
 	}
-	items := make([]Network, 0, len(raw))
-	for _, item := range raw {
-		items = append(items, NormalizeNetwork(item))
-	}
-	selected, err := resolve.One(items, query)
-	if err != nil {
-		return networkDocument{}, err
-	}
-	if !looksLikeUUID(selected.ID) {
-		return networkDocument{}, apperr.New(apperr.Conflict, "official network target has an invalid ID")
-	}
-	wire, err := fetchOfficialSiteDetail(s.api, ctx, selected.ID, "networks")
-	if err != nil {
-		return networkDocument{}, err
-	}
-	return networkDocument{normalized: NormalizeNetwork(wire), wire: deepCloneMap(wire)}, nil
+	return networkDocument{normalized: normalized, wire: wire}, nil
 }
 
 func networkWritableDocument(raw map[string]any) map[string]any {

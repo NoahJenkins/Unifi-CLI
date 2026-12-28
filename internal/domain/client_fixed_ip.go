@@ -131,7 +131,7 @@ func (s *ClientFixedIPService) prepare(ctx context.Context, query, fixedIP, netw
 		Subnet: network.Subnet, DHCPEnabled: network.DHCPEnabled,
 	}
 
-	before := reservationFromSnapshot(snapshot)
+	before := reservationFromUser(user)
 	var after ClientFixedIPReservation
 	if enable {
 		if err := s.validateSet(ctx, snapshot, fixedIP); err != nil {
@@ -410,20 +410,6 @@ func (s *ClientFixedIPService) verify(ctx context.Context, snapshot ClientFixedI
 		ClientID: snapshot.ClientID, MAC: snapshot.MAC, Name: snapshot.Name, NetworkID: snapshot.NetworkID,
 		FixedIPEnabled: enabled, FixedIP: fixedIP,
 	}, nil
-}
-
-func reservationFromSnapshot(snapshot ClientFixedIPSnapshot) ClientFixedIPReservation {
-	// ReservationNetworkID is the stored user value; it is empty when the
-	// plan selects the network explicitly.
-	networkID := snapshot.ReservationNetworkID
-	fixedIP := ""
-	if snapshot.FixedIPEnabled {
-		fixedIP = snapshot.FixedIP
-	}
-	return ClientFixedIPReservation{
-		ClientID: snapshot.ClientID, MAC: snapshot.MAC, Name: snapshot.Name, NetworkID: networkID,
-		FixedIPEnabled: snapshot.FixedIPEnabled, FixedIP: fixedIP,
-	}
 }
 
 func ipv4Broadcast(prefix netip.Prefix) netip.Addr {
