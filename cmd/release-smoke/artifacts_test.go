@@ -295,6 +295,7 @@ func TestVerifyArtifactsRejectsNativeArchiveThatDiffersFromTrustedBuild(t *testi
 		t.Fatal(err)
 	}
 	trusted = append(trusted, []byte("different-build")...)
+	detachFixtureFile(t, trustedPath)
 	if err := os.WriteFile(trustedPath, trusted, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -1013,10 +1014,19 @@ var releaseFixtureBase struct {
 	sync.Mutex
 	root    string
 	fixture *releaseFixture
+	// digests holds the SHA-256 of each base file that private copies link to.
+	digests map[string]string
 }
 
 func TestMain(m *testing.M) {
 	code := m.Run()
+	// A test that writes through a link would silently change every other test.
+	for path, want := range releaseFixtureBase.digests {
+		if got, err := sha256File(context.Background(), path, maxReleaseEntryBytes); err != nil || got != want {
+			fmt.Fprintf(os.Stderr, "shared release fixture %s was modified (%v); call detachFixtureFile before writing\n", path, err)
+			code = 1
+		}
+	}
 	if releaseFixtureBase.root != "" {
 		if err := os.RemoveAll(releaseFixtureBase.root); err != nil {
 			fmt.Fprintf(os.Stderr, "remove shared release fixture: %v\n", err)
@@ -1048,8 +1058,44 @@ func newReleaseFixture(t *testing.T) *releaseFixture {
 			}
 			return dir
 		})
+		releaseFixtureBase.digests = linkedFixtureDigests(t, releaseFixtureBase.fixture)
 	}
 	return releaseFixtureBase.fixture.deepCopy(t)
+}
+
+// linkedFixtureBytes is the size from which private copies hard-link a base
+// file. Only release archives and binaries reach it. Copying them for every
+// test wrote gigabytes of identical data.
+const linkedFixtureBytes = 1 << 20
+
+func linkedFixtureDigests(t *testing.T, fixture *releaseFixture) map[string]string {
+	t.Helper()
+	digests := make(map[string]string)
+	for _, root := range []string{fixture.dist, fixture.trustedBinaries} {
+		err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+			if err != nil || entry.IsDir() {
+				return err
+			}
+			info, err := entry.Info()
+			if err == nil && info.Size() >= linkedFixtureBytes {
+				digests[path] = fileSHA256(t, path)
+			}
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	return digests
+}
+
+// detachFixtureFile unlinks a fixture file, so that a test can write new
+// content at the path without changing the shared base file.
+func detachFixtureFile(t *testing.T, path string) {
+	t.Helper()
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal(err)
+	}
 }
 
 func buildReleaseFixture(t *testing.T, tempDir func() string) *releaseFixture {
@@ -1123,8 +1169,10 @@ func buildReleaseFixture(t *testing.T, tempDir func() string) *releaseFixture {
 	return fixture
 }
 
-// deepCopy gives a test private copies of every file, directory, and map, so
-// a test can change trusted inputs without affecting the shared base.
+// deepCopy gives a test private directories, small files, and maps, so a test
+// can change trusted inputs without affecting the shared base. Large files are
+// links: call detachFixtureFile before writing one. Binary contents are shared
+// and must not be changed in place.
 func (f *releaseFixture) deepCopy(t *testing.T) *releaseFixture {
 	t.Helper()
 	sbomInventories := make(map[target]map[sbomComponentIdentity]struct{}, len(f.sbomInventories))
@@ -1135,7 +1183,7 @@ func (f *releaseFixture) deepCopy(t *testing.T) *releaseFixture {
 		dist:                  t.TempDir(),
 		artifacts:             slices.Clone(f.artifacts),
 		checksums:             maps.Clone(f.checksums),
-		binaries:              cloneFixtureBinaries(f.binaries),
+		binaries:              maps.Clone(f.binaries),
 		trustedBinaries:       t.TempDir(),
 		trustedSourceManifest: filepath.Join(t.TempDir(), filepath.Base(f.trustedSourceManifest)),
 		sbomInventories:       sbomInventories,
@@ -1182,6 +1230,10 @@ func copyFixtureFile(t *testing.T, source, destination string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Fall back to a copy where the temporary directory does not support links.
+	if info.Size() >= linkedFixtureBytes && os.Link(source, destination) == nil {
+		return
+	}
 	data, err := os.ReadFile(source)
 	if err != nil {
 		t.Fatal(err)
@@ -1213,13 +1265,7 @@ func (f *releaseFixture) clone(t *testing.T) *releaseFixture {
 		if !entry.Type().IsRegular() {
 			continue
 		}
-		data, err := os.ReadFile(filepath.Join(f.dist, entry.Name()))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(clone.dist, entry.Name()), data, 0o644); err != nil {
-			t.Fatal(err)
-		}
+		copyFixtureFile(t, filepath.Join(f.dist, entry.Name()), filepath.Join(clone.dist, entry.Name()))
 	}
 	return clone
 }
@@ -1531,6 +1577,7 @@ func writeTarGzLevel(t *testing.T, path string, entries []archiveEntry, level in
 		t.Fatal(err)
 	}
 	patchPAXHeaderNames(t, raw.Bytes(), entries)
+	detachFixtureFile(t, path)
 	file, err := os.Create(path)
 	if err != nil {
 		t.Fatal(err)
@@ -1604,6 +1651,7 @@ const tarBlockSize = 512
 
 func writeZip(t *testing.T, path string, entries []archiveEntry) {
 	t.Helper()
+	detachFixtureFile(t, path)
 	file, err := os.Create(path)
 	if err != nil {
 		t.Fatal(err)
