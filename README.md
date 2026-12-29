@@ -18,7 +18,8 @@ The compatibility target is UniFi Network **10.4.57 and newer**. The current
 implementation is schema- and fixture-validated against the official 10.4.57
 API. The `v1.0.0` candidate completed the guarded read-only suite and
 disabled, exactly cleaned-up lifecycles for all seven DNS policy types on
-10.5.67. The `v1.1.0` candidate passed the read-only suite on 10.6.109. See
+10.5.67. The `v1.1.0` candidate passed the read-only suite on 10.6.109,
+and the `v1.2.0` candidate passed it on 11.1.65. See
 [Compatibility](docs/compatibility.md) for the exact status, TLS exception,
 and limits.
 

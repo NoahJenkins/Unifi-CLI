@@ -6,12 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-## [1.2.0] - 2026-12-28
+## [1.2.0] - 2026-12-29
 
 Promotes the unchanged `v1.2.0-rc.1` source. See
 [`v1.2.0` release notes](docs/releases/v1.2.0.md).
 
-## [1.2.0-rc.1] - 2026-12-28
+## [1.2.0-rc.1] - 2026-12-29
 
 See [`v1.2.0-rc.1` release notes](docs/releases/v1.2.0-rc.1.md).
 
