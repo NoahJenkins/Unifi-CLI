@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-29
+
+Promotes the unchanged `v1.2.0-rc.1` source. See
+[`v1.2.0` release notes](docs/releases/v1.2.0.md).
+
+## [1.2.0-rc.1] - 2026-12-29
+
+See [`v1.2.0-rc.1` release notes](docs/releases/v1.2.0-rc.1.md).
+
 ### Changed
 
 - Usage errors, such as an unknown command or flag, a wrong argument count, or
@@ -35,6 +44,10 @@ All notable changes to this project are documented here. The format follows
 - `port update --clear-name` and `--clear-profile` no longer report a conflict
   when the controller shows its default name or profile after the custom value
   is cleared.
+- Experimental commands that use legacy endpoints report a controller rejection
+  as `validation_failed` with the sanitized controller code. Earlier an HTTP 400
+  lost the reason, and a rejection sent with HTTP 200 could be reported as
+  accepted.
 
 ### Security
 

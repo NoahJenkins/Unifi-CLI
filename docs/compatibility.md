@@ -13,7 +13,8 @@ UniFi cloud or Site Manager.
 | 10.4.57 | Compatibility floor and schema target; covered by official-schema fixtures, typed validation, local HTTP/TLS tests, and unit/smoke/race gates. An earlier candidate passed read-only live checks and one A-record lifecycle |
 | 10.5.67 | The `v1.0.0` candidate passed all 19 configured read-only checks, with the empty DNS collection as one allowed `not_configured` result, and completed all seven disabled DNS policy lifecycles with exact baseline restoration. A later exact-filter firewall create request was rejected before creation; see the limitation below |
 | 10.6.109 | On 2026-10-29 the read-only live suite passed: 19 checks passed and the empty DNS collection returned the allowed `not_configured` result. An operator-reported exact-filter firewall create returned `api.request.unknown-type-id` before creation. The published 10.6.109 protocol schemas match 10.4.57; the named-protocol casing fix below targets this rejection. No write has been qualified on this version |
-| Later than 10.6.109 | Intended by the `10.4.57+` contract, subject to upstream API compatibility and release-specific verification |
+| 11.1.65 | On 2026-12-29 the `v1.2.0` candidate source passed the read-only live suite: 19 checks passed and the empty DNS collection returned the allowed `not_configured` result. No write has been qualified on this version, and the test suite has no 11.1.65 schema profile |
+| Other versions later than 10.4.57 | Intended by the `10.4.57+` contract, subject to upstream API compatibility and release-specific verification |
 
 The `v1.0.0` live verification on 10.5.67 used the release-candidate executable.
 Every configured read-only check passed or returned the allowed
